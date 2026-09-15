@@ -1,0 +1,370 @@
+from __future__ import annotations
+
+import html
+import re
+from typing import Any
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+import requests
+
+from src.matching.matcher import calculate_job_match
+
+# BeautifulSoup is required for the LinkedIn/Wuzzuf/Indeed scrapers, but it's
+# a newly-added dependency. If someone runs the API without re-running
+# `pip install -r requirements.txt` first, a hard top-level import here would
+# crash the entire FastAPI app on startup (breaking CV parsing and evaluation
+# too, not just job search). Importing it defensively means the rest of the
+# app still works, and job search simply returns no results with a clear
+# message pointing at the missing dependency.
+try:
+    from bs4 import BeautifulSoup
+
+    _BS4_AVAILABLE = True
+except ImportError:
+    BeautifulSoup = None  # type: ignore[assignment]
+    _BS4_AVAILABLE = False
+
+
+ROLE_QUERIES = {
+    "AI Engineer": ["AI Engineer", "Artificial Intelligence Engineer", "Machine Learning Engineer"],
+    "ML Engineer": ["Machine Learning Engineer", "ML Engineer"],
+    "NLP Engineer": ["NLP Engineer", "Natural Language Processing Engineer", "LLM Engineer"],
+    "Computer Vision Engineer": ["Computer Vision Engineer", "Computer Vision", "ML Engineer"],
+    "Generative AI Engineer": ["Generative AI Engineer", "LLM Engineer", "AI Engineer"],
+}
+
+_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+    )
+}
+
+
+def _clean(value: Any) -> str:
+    text = html.unescape(str(value or ""))
+    text = re.sub(r"<[^>]+>", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _extract_skills(text: str) -> list[str]:
+    catalog = [
+        "Python", "C++", "Java", "JavaScript", "SQL", "Machine Learning",
+        "Deep Learning", "NLP", "Natural Language Processing", "Computer Vision",
+        "Generative AI", "LLM", "LangChain", "LangGraph", "RAG", "PyTorch",
+        "TensorFlow", "Scikit-learn", "Pandas", "NumPy", "OpenCV", "FastAPI",
+        "Docker", "Kubernetes", "AWS", "Azure", "GCP", "MLOps", "Git",
+        "GitHub", "PostgreSQL", "MongoDB", "Chroma", "Qdrant", "Transformers",
+        "Hugging Face", "Vector Database", "SQLAlchemy", "REST API",
+    ]
+    lower = text.lower()
+    return [skill for skill in catalog if skill.lower() in lower]
+
+
+def _experience_years(text: str) -> float:
+    patterns = [
+        r"(\d+(?:\.\d+)?)\+?\s*(?:years?|yrs?)\s+(?:of\s+)?experience",
+        r"(?:experience|exp)\s*[:\-]?\s*(\d+(?:\.\d+)?)\+?\s*(?:years?|yrs?)",
+    ]
+    values = []
+    for pattern in patterns:
+        values.extend(float(v) for v in re.findall(pattern, text.lower()))
+    return max(values, default=0.0)
+
+
+def _fetch_linkedin_jobs(query: str, location: str, limit: int) -> list[dict[str, Any]]:
+    """
+    Uses LinkedIn's public "guest" job-search endpoint (no login required).
+
+    This is the same endpoint LinkedIn's own logged-out job search page uses,
+    and it's widely documented, but it is an undocumented/unofficial endpoint:
+    LinkedIn can change its markup or rate-limit it without notice. Treat this
+    source as best-effort, not guaranteed.
+    """
+    jobs: list[dict[str, Any]] = []
+    if not _BS4_AVAILABLE:
+        return jobs
+    try:
+        response = requests.get(
+            "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search",
+            params={"keywords": query, "location": location, "start": 0},
+            headers=_HEADERS,
+            timeout=12,
+        )
+        response.raise_for_status()
+        soup = BeautifulSoup(response.text, "html.parser")
+
+        for card in soup.select("li"):
+            title_el = card.select_one("h3.base-search-card__title")
+            link_el = card.select_one("a.base-card__full-link") or card.find("a", href=True)
+            if not title_el or not link_el:
+                continue
+
+            company_el = card.select_one("h4.base-search-card__subtitle a") or card.select_one(
+                "h4.base-search-card__subtitle"
+            )
+            location_el = card.select_one("span.job-search-card__location")
+            time_el = card.find("time")
+
+            title = _clean(title_el.get_text())
+            url = (link_el.get("href") or "").split("?")[0]
+            if not title or not url:
+                continue
+
+            description = title
+            jobs.append(
+                {
+                    "id": f"linkedin:{url}",
+                    "title": title,
+                    "company": _clean(company_el.get_text()) if company_el else "Unknown company",
+                    "location": _clean(location_el.get_text()) if location_el else location,
+                    "url": url,
+                    "source": "LinkedIn",
+                    "description": description,
+                    "required_skills": _extract_skills(f"{title} {description}"),
+                    "experience_years_required": 0.0,
+                    "remote": "remote" in (location_el.get_text().lower() if location_el else ""),
+                    "job_type": "Not specified",
+                    "published_at": time_el.get("datetime") if time_el else "",
+                }
+            )
+            if len(jobs) >= limit:
+                break
+    except requests.RequestException:
+        pass
+    return jobs
+
+
+def _fetch_wuzzuf_jobs(query: str, limit: int) -> list[dict[str, Any]]:
+    """
+    Scrapes Wuzzuf's public keyword browse page (e.g. /a/Python-Jobs-in-Egypt).
+
+    Wuzzuf has no public search API, and its CSS class names are
+    auto-generated and change on every deploy, so this deliberately avoids
+    relying on class names. Instead it locates job cards purely from stable
+    URL patterns (/jobs/p/... for a job, /jobs/careers/... for a company,
+    /a/...-Jobs-in-Egypt for a skill tag), which are far less likely to break.
+    """
+    jobs: list[dict[str, Any]] = []
+    if not _BS4_AVAILABLE:
+        return jobs
+    slug = re.sub(r"\s+", "-", query.strip())
+    url = f"https://wuzzuf.net/a/{slug}-Jobs-in-Egypt"
+    try:
+        response = requests.get(url, headers=_HEADERS, timeout=12)
+        response.raise_for_status()
+        soup = BeautifulSoup(response.text, "html.parser")
+
+        seen_hrefs: set[str] = set()
+        for link in soup.find_all("a", href=True):
+            href = link["href"]
+            if not re.search(r"/jobs/p/[\w-]+", href) or href in seen_hrefs:
+                continue
+            seen_hrefs.add(href)
+
+            title = _clean(link.get_text())
+            if not title:
+                continue
+
+            # Walk up to the nearest ancestor block that also carries the
+            # "Yrs of Exp" text, i.e. the job card container.
+            container = link
+            block_text = ""
+            for _ in range(6):
+                container = container.parent
+                if container is None:
+                    break
+                block_text = container.get_text(" ", strip=True)
+                if "Yrs of Exp" in block_text or "Yr of Exp" in block_text:
+                    break
+
+            company_el = None
+            skill_tags: list[str] = []
+            if container is not None:
+                company_el = next(
+                    (a for a in container.find_all("a", href=True) if "/jobs/careers/" in a["href"]),
+                    None,
+                )
+                skill_tags = [
+                    _clean(a.get_text())
+                    for a in container.find_all("a", href=True)
+                    if re.search(r"/a/[\w-]+-Jobs-in-Egypt", a["href"]) and _clean(a.get_text())
+                ]
+
+            years_required = 0.0
+            years_match = re.search(r"(\d+)\s*-\s*(\d+)\+?\s*Yrs?\s+of\s+Exp|(\d+)\+\s*Yrs?\s+of\s+Exp", block_text)
+            if years_match:
+                nums = [float(g) for g in years_match.groups() if g]
+                if nums:
+                    years_required = max(nums)
+
+            full_url = href if href.startswith("http") else f"https://wuzzuf.net{href}"
+            description = ", ".join(skill_tags) or title
+
+            jobs.append(
+                {
+                    "id": f"wuzzuf:{href}",
+                    "title": title,
+                    "company": _clean(company_el.get_text()) if company_el else "Unknown company",
+                    "location": "Egypt",
+                    "url": full_url,
+                    "source": "Wuzzuf",
+                    "description": description,
+                    "required_skills": skill_tags or _extract_skills(title),
+                    "experience_years_required": years_required,
+                    "remote": "remote" in block_text.lower(),
+                    "job_type": "Not specified",
+                    "published_at": "",
+                }
+            )
+            if len(jobs) >= limit:
+                break
+    except requests.RequestException:
+        pass
+    return jobs
+
+
+def _fetch_indeed_jobs(query: str, location: str, limit: int) -> list[dict[str, Any]]:
+    """
+    Best-effort scrape of Indeed's public search results page.
+
+    Indeed has discontinued its old public job-search API for new
+    integrations, and its search pages are aggressively protected against
+    automated requests (frequent CAPTCHA/anti-bot challenges). This will
+    often return zero results depending on the network it runs from — that's
+    expected, not a bug in this function. If Indeed coverage matters, a paid
+    scraping/proxy provider is normally required to get consistent results.
+    """
+    jobs: list[dict[str, Any]] = []
+    if not _BS4_AVAILABLE:
+        return jobs
+    try:
+        response = requests.get(
+            "https://www.indeed.com/jobs",
+            params={"q": query, "l": location},
+            headers=_HEADERS,
+            timeout=12,
+        )
+        response.raise_for_status()
+        soup = BeautifulSoup(response.text, "html.parser")
+
+        cards = soup.select("div.job_seen_beacon") or soup.select("a.tapItem")
+        for card in cards:
+            title_el = card.select_one("h2.jobTitle span") or card.select_one("h2.jobTitle")
+            link_el = card if card.name == "a" and card.get("href") else card.find("a", href=True)
+            if not title_el or not link_el:
+                continue
+
+            company_el = card.select_one("span.companyName")
+            location_el = card.select_one("div.companyLocation")
+
+            title = _clean(title_el.get_text())
+            href = link_el.get("href") or ""
+            if not title or not href:
+                continue
+            full_url = href if href.startswith("http") else f"https://www.indeed.com{href}"
+
+            jobs.append(
+                {
+                    "id": f"indeed:{full_url}",
+                    "title": title,
+                    "company": _clean(company_el.get_text()) if company_el else "Unknown company",
+                    "location": _clean(location_el.get_text()) if location_el else location,
+                    "url": full_url,
+                    "source": "Indeed",
+                    "description": title,
+                    "required_skills": _extract_skills(title),
+                    "experience_years_required": 0.0,
+                    "remote": "remote" in (location_el.get_text().lower() if location_el else ""),
+                    "job_type": "Not specified",
+                    "published_at": "",
+                }
+            )
+            if len(jobs) >= limit:
+                break
+    except requests.RequestException:
+        pass
+    return jobs
+
+
+
+def _enrich_job(job: dict[str, Any]) -> dict[str, Any]:
+    """Fetch the public job page when possible so matching uses the actual
+    description instead of only the listing title. This fixes the old 0/100
+    behavior caused by title-only listings having too little skill data."""
+    url = job.get("url")
+    if not url:
+        return job
+    try:
+        response = requests.get(url, headers=_HEADERS, timeout=10)
+        response.raise_for_status()
+        soup = BeautifulSoup(response.text, "html.parser") if _BS4_AVAILABLE else None
+        if soup is None:
+            return job
+        for tag in soup(["script", "style", "noscript", "svg"]):
+            tag.decompose()
+        text = _clean(soup.get_text(" ", strip=True))
+        if len(text) < 80:
+            return job
+
+        # Keep the original source description when it is more useful, but
+        # enrich skill and experience signals from the full page.
+        skills = _extract_skills(text)
+        if skills:
+            job["required_skills"] = skills
+        job["description"] = text[:3000]
+        detected_years = _experience_years(text)
+        if detected_years:
+            job["experience_years_required"] = detected_years
+    except (requests.RequestException, ValueError):
+        pass
+    return job
+
+
+def fetch_live_jobs(target_position: str, limit: int = 30) -> list[dict[str, Any]]:
+    queries = ROLE_QUERIES.get(target_position, [target_position])
+    jobs: dict[str, dict[str, Any]] = {}
+
+    for query in queries:
+        for job in _fetch_linkedin_jobs(query, "Egypt", limit):
+            if job["title"] and job["url"]:
+                jobs[job["id"]] = job
+
+    for query in queries:
+        for job in _fetch_wuzzuf_jobs(query, limit):
+            if job["title"] and job["url"]:
+                jobs[job["id"]] = job
+
+    for query in queries:
+        for job in _fetch_indeed_jobs(query, "Egypt", limit):
+            if job["title"] and job["url"]:
+                jobs[job["id"]] = job
+
+    return list(jobs.values())[:limit]
+
+
+def rank_jobs(profile: dict, target_position: str, limit: int = 12) -> list[dict[str, Any]]:
+    jobs = fetch_live_jobs(target_position, limit=max(limit * 3, 30))
+
+    # Enrich several listings concurrently; otherwise one slow job page would
+    # make the whole dashboard feel blocked.
+    if _BS4_AVAILABLE and jobs:
+        with ThreadPoolExecutor(max_workers=6) as executor:
+            futures = [executor.submit(_enrich_job, job) for job in jobs]
+            enriched = []
+            for future in as_completed(futures):
+                try:
+                    enriched.append(future.result())
+                except Exception:
+                    continue
+            jobs = enriched or jobs
+
+    ranked = []
+    for job in jobs:
+        match = calculate_job_match(profile, job)
+        ranked.append({**job, **match})
+
+    # Best real matches first. Listings without enough public requirement data
+    # stay visible but are explicitly marked as "insufficient data".
+    ranked.sort(key=lambda item: (item["match_score"] is None, -(item["match_score"] or 0)))
+    return ranked[:limit]

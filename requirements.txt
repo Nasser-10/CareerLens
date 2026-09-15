@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
+pydantic-settings
+streamlit
+requests
+beautifulsoup4
+pypdf
+openai
+python-docx
+langchain
+langgraph
+langchain-core
+python-dotenv
