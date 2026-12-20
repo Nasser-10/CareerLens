@@ -15,12 +15,19 @@ class JobMatchRequest(BaseModel):
 @router.post("/match")
 def match_jobs(request: JobMatchRequest):
     try:
-        jobs = rank_jobs(request.profile, request.target_position, request.limit)
+        diagnostics = {}
+        jobs = rank_jobs(request.profile, request.target_position, request.limit, diagnostics=diagnostics)
         response = {
             "target_position": request.target_position,
             "count": len(jobs),
             "jobs": jobs,
+            "diagnostics": diagnostics,
         }
+        if not jobs:
+            response["warning"] = (
+                "No jobs were returned by the configured sources. Check source diagnostics; "
+                "some job boards block automated requests or change their page structure."
+            )
         if not _BS4_AVAILABLE:
             response["warning"] = (
                 "beautifulsoup4 is not installed, so LinkedIn/Wuzzuf/Indeed scraping is "

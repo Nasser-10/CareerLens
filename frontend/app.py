@@ -9,7 +9,7 @@ API_URL = "http://127.0.0.1:8000"
 POSITIONS = ["AI Engineer", "ML Engineer", "NLP Engineer", "Computer Vision Engineer", "Generative AI Engineer"]
 
 DEFAULTS = {
-    "profile": None, "evaluation": None, "jobs": [], "jobs_warning": None,
+    "profile": None, "evaluation": None, "jobs": [], "jobs_warning": None, "jobs_diagnostics": None,
     "uploaded_name": None, "file_signature": None, "analyzed_signature": None,
     "analyzed_position": None, "interview_questions": [], "interview_index": 0,
     "interview_results": [], "interview_answer": "", "interview_generation_warning": None,
@@ -52,6 +52,7 @@ def reset_for_new_cv(signature):
         st.session_state.evaluation = None
         st.session_state.jobs = []
         st.session_state.jobs_warning = None
+        st.session_state.jobs_diagnostics = None
         st.session_state.uploaded_name = None
         st.session_state.interview_questions = []
         st.session_state.interview_index = 0
@@ -127,6 +128,7 @@ def analyze_cv(uploaded_file, position):
         payload = jobs_response.json()
         st.session_state.jobs = payload.get("jobs", [])
         st.session_state.jobs_warning = payload.get("warning")
+        st.session_state.jobs_diagnostics = payload.get("diagnostics")
     except requests.RequestException:
         st.session_state.jobs = []
         st.session_state.jobs_warning = "Live job sources could not be reached right now."
@@ -260,10 +262,13 @@ with tabs[3]:
     else:
         st.markdown('<div class="card"><strong>How matching works</strong><br><span style="color:#8e9bb0">Each listing is compared with the skills detected in this specific CV. When the job exposes experience requirements, experience contributes to the final score as well.</span></div>',unsafe_allow_html=True)
         if st.session_state.jobs_warning: st.warning(st.session_state.jobs_warning)
+        if st.session_state.jobs_diagnostics:
+            with st.expander("Job source diagnostics"):
+                st.json(st.session_state.jobs_diagnostics)
         if st.button("Refresh live jobs"):
             with st.spinner("Refreshing and rescoring opportunities..."):
                 try:
-                    r=requests.post(f"{API_URL}/api/v1/jobs/match",json={"profile":st.session_state.profile,"target_position":st.session_state.evaluation["target_position"],"limit":12},timeout=90);r.raise_for_status();payload=r.json();st.session_state.jobs=payload.get("jobs",[]);st.session_state.jobs_warning=payload.get("warning")
+                    r=requests.post(f"{API_URL}/api/v1/jobs/match",json={"profile":st.session_state.profile,"target_position":st.session_state.evaluation["target_position"],"limit":12},timeout=90);r.raise_for_status();payload=r.json();st.session_state.jobs=payload.get("jobs",[]);st.session_state.jobs_warning=payload.get("warning");st.session_state.jobs_diagnostics=payload.get("diagnostics")
                 except requests.RequestException as exc: st.error(f"Job search failed: {exc}")
         if st.session_state.jobs:
             st.caption(f"Showing {len(st.session_state.jobs)} opportunities ranked against the uploaded CV.")
@@ -276,7 +281,7 @@ with tabs[3]:
                 exp=job.get('experience_required')
                 exp_text=f" · Experience required: {exp:g} yrs" if exp else ""
                 st.markdown(f'<div class="job"><div style="display:flex;justify-content:space-between;gap:1rem"><div><h3>{html.escape(job["title"])}</h3><div class="job-meta">{html.escape(job["company"])} · {html.escape(job["location"])} · <span class="source">{html.escape(job["source"])}</span>{exp_text}</div></div><div class="score">{score_html}</div></div><div class="job-desc">Matched: {html.escape(matched)}<br>Gaps: {html.escape(missing)}<br>{html.escape(desc)}</div><div style="margin-top:.7rem"><a href="{html.escape(job["url"],quote=True)}" target="_blank" style="color:#82b5ff;font-size:.78rem">View job</a></div></div>',unsafe_allow_html=True)
-        else: st.info("No live jobs were found for this search yet.")
+        else: st.info("No live jobs were found for this search yet. Expand 'Job source diagnostics' above to see which sources responded.")
 
 with tabs[4]:
     st.markdown('<div class="section-title">Interview Simulator</div>',unsafe_allow_html=True)

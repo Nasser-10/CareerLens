@@ -131,7 +131,8 @@ def _fetch_linkedin_jobs(query: str, location: str, limit: int) -> list[dict[str
             if len(jobs) >= limit:
                 break
     except requests.RequestException:
-        pass
+        # Let the aggregator record the source failure instead of hiding it as an empty result.
+        raise
     return jobs
 
 
@@ -220,7 +221,8 @@ def _fetch_wuzzuf_jobs(query: str, limit: int) -> list[dict[str, Any]]:
             if len(jobs) >= limit:
                 break
     except requests.RequestException:
-        pass
+        # Let the aggregator record the source failure instead of hiding it as an empty result.
+        raise
     return jobs
 
 
@@ -283,7 +285,8 @@ def _fetch_indeed_jobs(query: str, location: str, limit: int) -> list[dict[str, 
             if len(jobs) >= limit:
                 break
     except requests.RequestException:
-        pass
+        # Let the aggregator record the source failure instead of hiding it as an empty result.
+        raise
     return jobs
 
 
@@ -321,30 +324,135 @@ def _enrich_job(job: dict[str, Any]) -> dict[str, Any]:
     return job
 
 
-def fetch_live_jobs(target_position: str, limit: int = 30) -> list[dict[str, Any]]:
+def _role_terms(target_position: str) -> list[str]:
+    terms = ROLE_QUERIES.get(target_position, [target_position])
+    # Include the target role itself and its component terms for broad public APIs.
+    return [term.lower() for term in terms if term.strip()]
+
+
+def _matches_role(title: str, target_position: str) -> bool:
+    title_lower = title.lower()
+    terms = _role_terms(target_position)
+    return any(term in title_lower for term in terms) or any(
+        token in title_lower
+        for token in ("machine learning", "artificial intelligence", "generative ai", "nlp", "computer vision", "llm")
+        if any(token in term for term in terms)
+    )
+
+
+def _fetch_arbeitnow_jobs(target_position: str, limit: int) -> list[dict[str, Any]]:
+    """Fetch publicly listed jobs from Arbeitnow's public job-board API."""
+    jobs: list[dict[str, Any]] = []
+    response = requests.get(
+        "https://www.arbeitnow.com/api/job-board-api",
+        headers=_HEADERS,
+        params={"page": 1},
+        timeout=15,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    for item in payload.get("data", []):
+        title = _clean(item.get("title"))
+        if not title or not _matches_role(title, target_position):
+            continue
+        description = _clean(item.get("description") or title)
+        url = item.get("url") or ""
+        if not url:
+            continue
+        location = _clean(item.get("location") or "Remote / Not specified")
+        jobs.append({
+            "id": f"arbeitnow:{url}", "title": title,
+            "company": _clean(item.get("company_name") or "Unknown company"),
+            "location": location, "url": url, "source": "Arbeitnow",
+            "description": description[:3000],
+            "required_skills": _extract_skills(description),
+            "experience_years_required": _experience_years(description),
+            "remote": bool(item.get("remote")) or "remote" in location.lower(),
+            "job_type": _clean(item.get("job_types", ["Not specified"])[0]) if item.get("job_types") else "Not specified",
+            "published_at": _clean(item.get("created_at") or ""),
+        })
+        if len(jobs) >= limit:
+            break
+    return jobs
+
+
+def _fetch_remoteok_jobs(target_position: str, limit: int) -> list[dict[str, Any]]:
+    """Fetch remote roles from Remote OK's public JSON feed."""
+    jobs: list[dict[str, Any]] = []
+    response = requests.get("https://remoteok.com/api", headers={**_HEADERS, "Accept": "application/json"}, timeout=15)
+    response.raise_for_status()
+    payload = response.json()
+    for item in payload:
+        if not isinstance(item, dict) or not item.get("position"):
+            continue  # first item is API metadata
+        title = _clean(item.get("position"))
+        if not _matches_role(title, target_position):
+            continue
+        url = item.get("url") or item.get("apply_url") or ""
+        if not url:
+            continue
+        description = _clean(item.get("description") or title)
+        tags = item.get("tags") or []
+        jobs.append({
+            "id": f"remoteok:{url}", "title": title,
+            "company": _clean(item.get("company") or "Unknown company"),
+            "location": _clean(item.get("location") or "Remote"),
+            "url": url, "source": "Remote OK", "description": description[:3000],
+            "required_skills": list(dict.fromkeys([_clean(tag) for tag in tags if _clean(tag)])) or _extract_skills(description),
+            "experience_years_required": _experience_years(description),
+            "remote": True, "job_type": "Remote",
+            "published_at": _clean(item.get("date") or ""),
+        })
+        if len(jobs) >= limit:
+            break
+    return jobs
+
+
+def fetch_live_jobs(
+    target_position: str, limit: int = 30, diagnostics: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """Collect jobs from HTML sources and public JSON feeds, recording source health."""
     queries = ROLE_QUERIES.get(target_position, [target_position])
     jobs: dict[str, dict[str, Any]] = {}
+    source_counts: dict[str, int] = {}
+    source_errors: dict[str, str] = {}
 
-    for query in queries:
-        for job in _fetch_linkedin_jobs(query, "Egypt", limit):
-            if job["title"] and job["url"]:
+    def add(source: str, found: list[dict[str, Any]]) -> None:
+        source_counts[source] = len(found)
+        for job in found:
+            if job.get("title") and job.get("url"):
                 jobs[job["id"]] = job
 
-    for query in queries:
-        for job in _fetch_wuzzuf_jobs(query, limit):
-            if job["title"] and job["url"]:
-                jobs[job["id"]] = job
+    # HTML scrapers remain best-effort because the sites may block automated requests.
+    for source, fetcher in (("LinkedIn", _fetch_linkedin_jobs), ("Wuzzuf", _fetch_wuzzuf_jobs), ("Indeed", _fetch_indeed_jobs)):
+        collected: list[dict[str, Any]] = []
+        for query in queries:
+            try:
+                if source == "Wuzzuf":
+                    collected.extend(fetcher(query, limit))
+                else:
+                    collected.extend(fetcher(query, "Egypt", limit))
+            except Exception as exc:
+                source_errors[source] = f"{type(exc).__name__}: {exc}"
+        add(source, collected)
 
-    for query in queries:
-        for job in _fetch_indeed_jobs(query, "Egypt", limit):
-            if job["title"] and job["url"]:
-                jobs[job["id"]] = job
+    # Public JSON feeds provide a fallback when HTML pages block or change markup.
+    for source, fetcher in (("Arbeitnow", _fetch_arbeitnow_jobs), ("Remote OK", _fetch_remoteok_jobs)):
+        try:
+            add(source, fetcher(target_position, limit))
+        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+            source_counts[source] = 0
+            source_errors[source] = f"{type(exc).__name__}: {exc}"
 
+    if diagnostics is not None:
+        diagnostics.update({"source_counts": source_counts, "source_errors": source_errors})
     return list(jobs.values())[:limit]
 
 
-def rank_jobs(profile: dict, target_position: str, limit: int = 12) -> list[dict[str, Any]]:
-    jobs = fetch_live_jobs(target_position, limit=max(limit * 3, 30))
+def rank_jobs(
+    profile: dict, target_position: str, limit: int = 12, diagnostics: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    jobs = fetch_live_jobs(target_position, limit=max(limit * 3, 30), diagnostics=diagnostics)
 
     # Enrich several listings concurrently; otherwise one slow job page would
     # make the whole dashboard feel blocked.
