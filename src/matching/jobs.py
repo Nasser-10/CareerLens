@@ -25,12 +25,28 @@ except ImportError:
     _BS4_AVAILABLE = False
 
 
+# Search aliases are deliberately role-specific. Broad terms such as "AI",
+# "developer", or "machine learning" are not used as standalone matches.
 ROLE_QUERIES = {
-    "AI Engineer": ["AI Engineer", "Artificial Intelligence Engineer", "Machine Learning Engineer"],
-    "ML Engineer": ["Machine Learning Engineer", "ML Engineer"],
-    "NLP Engineer": ["NLP Engineer", "Natural Language Processing Engineer", "LLM Engineer"],
-    "Computer Vision Engineer": ["Computer Vision Engineer", "Computer Vision", "ML Engineer"],
-    "Generative AI Engineer": ["Generative AI Engineer", "LLM Engineer", "AI Engineer"],
+    "AI Engineer": [
+        "AI Engineer", "Artificial Intelligence Engineer", "Applied AI Engineer",
+        "AI/ML Engineer", "AI Developer",
+    ],
+    "ML Engineer": [
+        "Machine Learning Engineer", "ML Engineer", "Applied Machine Learning Engineer",
+    ],
+    "NLP Engineer": [
+        "NLP Engineer", "Natural Language Processing Engineer",
+        "NLP Developer", "Language AI Engineer",
+    ],
+    "Computer Vision Engineer": [
+        "Computer Vision Engineer", "Computer Vision Developer",
+        "Image Processing Engineer", "Visual AI Engineer",
+    ],
+    "Generative AI Engineer": [
+        "Generative AI Engineer", "GenAI Engineer", "LLM Engineer",
+        "Large Language Model Engineer", "Generative AI Developer",
+    ],
 }
 
 _HEADERS = {
@@ -331,13 +347,22 @@ def _role_terms(target_position: str) -> list[str]:
 
 
 def _matches_role(title: str, target_position: str) -> bool:
-    title_lower = title.lower()
-    terms = _role_terms(target_position)
-    return any(term in title_lower for term in terms) or any(
-        token in title_lower
-        for token in ("machine learning", "artificial intelligence", "generative ai", "nlp", "computer vision", "llm")
-        if any(token in term for term in terms)
-    )
+    """Return True only when the job title identifies the requested role.
+
+    Matching against titles (rather than descriptions) prevents a generic
+    software role mentioning AI in its description from leaking into results.
+    Word-boundary matching also avoids accidental substring matches.
+    """
+    normalized_title = re.sub(r"[^a-z0-9+#]+", " ", title.lower()).strip()
+    aliases = ROLE_QUERIES.get(target_position, [target_position])
+    for alias in aliases:
+        normalized_alias = re.sub(r"[^a-z0-9+#]+", " ", alias.lower()).strip()
+        if normalized_alias and re.search(
+            rf"(?<![a-z0-9]){re.escape(normalized_alias)}(?![a-z0-9])",
+            normalized_title,
+        ):
+            return True
+    return False
 
 
 def _fetch_arbeitnow_jobs(target_position: str, limit: int) -> list[dict[str, Any]]:
@@ -418,10 +443,17 @@ def fetch_live_jobs(
     source_errors: dict[str, str] = {}
 
     def add(source: str, found: list[dict[str, Any]]) -> None:
-        source_counts[source] = len(found)
-        for job in found:
-            if job.get("title") and job.get("url"):
-                jobs[job["id"]] = job
+        # Apply the same strict role gate to every provider. Some HTML job
+        # boards ignore query terms or return loosely related recommendations.
+        relevant = [
+            job for job in found
+            if job.get("title")
+            and job.get("url")
+            and _matches_role(str(job.get("title", "")), target_position)
+        ]
+        source_counts[source] = len(relevant)
+        for job in relevant:
+            jobs[job["id"]] = job
 
     # HTML scrapers remain best-effort because the sites may block automated requests.
     for source, fetcher in (("LinkedIn", _fetch_linkedin_jobs), ("Wuzzuf", _fetch_wuzzuf_jobs), ("Indeed", _fetch_indeed_jobs)):
