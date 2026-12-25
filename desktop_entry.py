@@ -1,8 +1,9 @@
 """
-Standalone single-executable entry point for CareerLens AI.
-Runs both FastAPI Core API and Flask Web BFF inside a single process using
-background threads so a single PyInstaller --onefile CareerLens.exe works on
-any Windows machine with zero external files or directories required.
+Standalone native desktop application entry point for CareerLens AI.
+Runs FastAPI Core API and Flask Web BFF inside a single process on background
+threads and opens the interface inside a dedicated native desktop window
+(Edge WebView2 via pywebview) — no browser tabs, no console window, and zero
+external files or directories required.
 """
 
 from __future__ import annotations
@@ -35,6 +36,26 @@ def _data_dir() -> Path:
         target = Path(__file__).resolve().parent / "data"
     target.mkdir(parents=True, exist_ok=True)
     return target
+
+
+def _bundle_icon_path() -> str | None:
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    else:
+        base = Path(__file__).resolve().parent
+    icon = base / "frontend" / "static" / "img" / "careerlens.ico"
+    return str(icon) if icon.is_file() else None
+
+
+def _ensure_safe_stdio(data_dir: Path) -> None:
+    """In PyInstaller --windowed builds, stdout/stderr are None. Redirect to a log file."""
+    log_path = data_dir / "careerlens.log"
+    if sys.stdout is None or sys.stderr is None:
+        log_fh = log_path.open("a", encoding="utf-8", buffering=1)
+        if sys.stdout is None:
+            sys.stdout = log_fh  # type: ignore[assignment]
+        if sys.stderr is None:
+            sys.stderr = log_fh  # type: ignore[assignment]
 
 
 def _load_or_create_secrets(data_dir: Path) -> dict[str, str]:
@@ -94,7 +115,7 @@ def _wait_for_health(url: str, headers: dict[str, str] | None = None, timeout: f
                         return True
         except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError, ValueError):
             pass
-        time.sleep(0.25)
+        time.sleep(0.2)
     return False
 
 
@@ -105,6 +126,7 @@ def main() -> int:
             sys.path.insert(0, root)
 
     data_dir = _data_dir()
+    _ensure_safe_stdio(data_dir)
 
     # Load optional .env next to the EXE or in AppData (never required)
     if getattr(sys, "frozen", False):
@@ -137,13 +159,6 @@ def main() -> int:
     os.environ.setdefault("DATABASE_PATH", str(data_dir / "careerlens.db"))
     os.environ.setdefault("UPLOADS_DIR", str(data_dir / "uploads"))
 
-    print("=" * 62)
-    print("  CareerLens AI — Standalone Desktop Application")
-    print(f"  Web Application : {flask_url}")
-    print(f"  FastAPI Core    : {api_url}")
-    print(f"  Data Directory  : {data_dir}")
-    print("=" * 62, flush=True)
-
     import uvicorn
     from werkzeug.serving import make_server
 
@@ -163,7 +178,7 @@ def main() -> int:
         fastapi_app,
         host=host,
         port=api_port,
-        log_level="warning",
+        log_config=None,  # Avoids isatty() failures in --windowed builds
         access_log=False,
     )
     uvicorn_server = ThreadedUvicornServer(config=uvicorn_config)
@@ -174,55 +189,79 @@ def main() -> int:
 
     stop_event = threading.Event()
 
-    def _request_shutdown(_signum=None, _frame=None) -> None:
+    def _shutdown_services() -> None:
         stop_event.set()
+        try:
+            flask_server.shutdown()
+        except Exception:
+            pass
+        uvicorn_server.should_exit = True
+        api_thread.join(timeout=4)
+        flask_thread.join(timeout=4)
 
-    signal.signal(signal.SIGINT, _request_shutdown)
+    signal.signal(signal.SIGINT, lambda *_a: stop_event.set())
     if hasattr(signal, "SIGTERM"):
-        signal.signal(signal.SIGTERM, _request_shutdown)
+        signal.signal(signal.SIGTERM, lambda *_a: stop_event.set())
 
-    print("\n[1/2] Starting FastAPI Core Intelligence engine...", flush=True)
     api_thread.start()
     if not _wait_for_health(
         f"{api_url}/api/v1/health",
         headers={"X-API-Key": os.environ["INTERNAL_API_KEY"]},
     ):
         print("[ERROR] FastAPI Core failed to start.", flush=True)
+        _shutdown_services()
         return 1
-    print("[OK] FastAPI Core ready.", flush=True)
 
-    print("[2/2] Starting Flask Web Application...", flush=True)
     flask_thread.start()
     if not _wait_for_health(f"{flask_url}/api/health"):
         print("[ERROR] Flask Web Application failed to start.", flush=True)
-        uvicorn_server.should_exit = True
+        _shutdown_services()
         return 1
-    print("[OK] Flask Web Application ready.", flush=True)
 
-    print(f"\nCareerLens AI is running at: {flask_url}", flush=True)
-    print("Keep this window open while using the app. Press Ctrl+C to stop.\n", flush=True)
+    # Headless mode for automated CI/isolation verification
+    if os.getenv("CAREERLENS_HEADLESS", "").strip() == "1":
+        print(f"[HEADLESS OK] CareerLens running at {flask_url}", flush=True)
+        try:
+            while not stop_event.is_set():
+                stop_event.wait(0.5)
+        finally:
+            _shutdown_services()
+        return 0
 
-    if os.getenv("CAREERLENS_NO_BROWSER", "").strip() != "1":
+    # Launch dedicated native Windows desktop window (Edge WebView2 via pywebview)
+    try:
+        import webview
+
+        webview_storage = data_dir / "webview_profile"
+        webview_storage.mkdir(parents=True, exist_ok=True)
+        icon_path = _bundle_icon_path()
+
+        webview.create_window(
+            title="CareerLens AI — Career Intelligence Workspace",
+            url=flask_url,
+            width=1360,
+            height=880,
+            min_size=(900, 620),
+            resizable=True,
+            background_color="#080c15",
+            text_select=True,
+        )
+        webview.start(
+            gui="edgechromium",
+            private_mode=False,
+            storage_path=str(webview_storage),
+            icon=icon_path,
+        )
+    except Exception as exc:
+        print(f"[WARN] Native desktop window unavailable ({exc}); falling back to browser.", flush=True)
         try:
             webbrowser.open(flask_url)
-        except Exception:
+            while not stop_event.is_set():
+                stop_event.wait(0.5)
+        except KeyboardInterrupt:
             pass
-
-    try:
-        while not stop_event.is_set():
-            if not api_thread.is_alive() or not flask_thread.is_alive():
-                print("[ERROR] One of the CareerLens services stopped unexpectedly.", flush=True)
-                return 1
-            stop_event.wait(0.5)
-    except KeyboardInterrupt:
-        pass
     finally:
-        print("\nShutting down CareerLens AI...", flush=True)
-        flask_server.shutdown()
-        uvicorn_server.should_exit = True
-        api_thread.join(timeout=5)
-        flask_thread.join(timeout=5)
-        print("CareerLens AI stopped cleanly.", flush=True)
+        _shutdown_services()
 
     return 0
 

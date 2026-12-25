@@ -1,14 +1,12 @@
 """
-Reproducible PyInstaller build script for standalone single-file CareerLens.exe.
-Bundles FastAPI, Flask, core AI/CV modules, PDF/DOCX parsers, templates, CSS, JS,
-and all developer portraits into one self-contained executable.
+Reproducible PyInstaller build script for standalone single-file native desktop
+CareerLens.exe (windowed mode using Edge WebView2 via pywebview).
 """
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
@@ -17,6 +15,7 @@ ROOT = Path(__file__).resolve().parent
 
 def build() -> int:
     sep = ";" if os.name == "nt" else ":"
+    icon_file = ROOT / "frontend" / "static" / "img" / "careerlens.ico"
 
     cmd = [
         sys.executable,
@@ -25,12 +24,24 @@ def build() -> int:
         "--noconfirm",
         "--clean",
         "--onefile",
+        "--windowed",
         "--name",
         "CareerLens",
+    ]
+    if icon_file.is_file():
+        cmd.extend(["--icon", str(icon_file)])
+
+    cmd.extend([
         "--add-data",
         f"{ROOT / 'frontend' / 'templates'}{sep}frontend/templates",
         "--add-data",
         f"{ROOT / 'frontend' / 'static'}{sep}frontend/static",
+        "--collect-all",
+        "webview",
+        "--collect-all",
+        "pythonnet",
+        "--collect-all",
+        "clr_loader",
         "--collect-all",
         "pypdfium2",
         "--collect-all",
@@ -60,6 +71,8 @@ def build() -> int:
         "--collect-submodules",
         "src.assistant",
         "--hidden-import",
+        "clr",
+        "--hidden-import",
         "multipart",
         "--hidden-import",
         "python_multipart",
@@ -72,7 +85,7 @@ def build() -> int:
         "--hidden-import",
         "sqlite3",
         str(ROOT / "desktop_entry.py"),
-    ]
+    ])
 
     # Exclude unrelated GUI, scientific, and dev/test packages from the global environment
     for excluded in (
@@ -85,9 +98,6 @@ def build() -> int:
         "kivymd",
         "pygame",
         "wx",
-        "webview",
-        "pythonnet",
-        "clr",
         "gi",
         "zmq",
         "pytest",
@@ -112,7 +122,7 @@ def build() -> int:
     ):
         cmd.extend(["--exclude-module", excluded])
 
-    print("Running PyInstaller build...")
+    print("Running PyInstaller native desktop build...")
     result = subprocess.run(cmd, cwd=str(ROOT))
     if result.returncode != 0:
         return result.returncode
@@ -123,7 +133,7 @@ def build() -> int:
         return 1
 
     size_mb = exe_path.stat().st_size / (1024 * 1024)
-    print(f"\n[OK] Standalone executable built: {exe_path} ({size_mb:.1f} MB)")
+    print(f"\n[OK] Standalone native desktop EXE built: {exe_path} ({size_mb:.1f} MB)")
     return 0
 
 
