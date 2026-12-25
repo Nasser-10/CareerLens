@@ -99,24 +99,18 @@ CareerLens/
 
 ## Quick Start
 
-1. **Install dependencies**
+1. **Install Python 3.10 or newer** and make sure it is available on PATH.
+2. **Start on Windows** by double-clicking `run.bat`. The launcher checks and installs the packages in `requirements.txt`, then starts both servers.
+3. **Configure environment (optional)** by copying `.env.example` to `.env` only when you need custom settings. Leave the two security key values blank for local development; `run.py` generates and stores secure local keys automatically.
+4. **Start manually (optional)** from the project folder:
    ```bash
-   pip install -r requirements.txt
-   ```
-2. **Configure environment (optional for local dev)**
-   ```bash
-   copy .env.example .env
-   ```
-   *(In local development, `run.py` automatically generates and persists stable local keys in `data/.dev_secrets.json` if `.env` is not present.)*
-3. **Start both servers**
-   ```bash
+   python -m pip install -r requirements.txt
    python run.py
    ```
-   Or on Windows, double-click `run.bat`.
-4. **Open the application**
+5. **Open the application**
    - Web Application (Flask BFF): **http://127.0.0.1:5000**
    - Core API Docs (FastAPI, dev mode): **http://127.0.0.1:8000/docs**
-5. **Run the automated test suite**
+6. **Run the automated test suite**
    ```bash
    python -m pytest -v
    ```

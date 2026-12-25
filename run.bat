@@ -1,11 +1,30 @@
+
 @echo off
 setlocal
+
 cd /d "%~dp0"
 
-echo ========================================
-echo    CareerLens AI - Starting Servers...
-echo ========================================
+set "PYTHON=M:\Python312\python.exe"
 
-python run.py
+if not exist "%PYTHON%" (
+    echo [ERROR] Python not found at %PYTHON%
+    pause
+    exit /b 1
+)
+
+echo ============================================================
+echo                  CareerLens AI Launcher
+echo ============================================================
+echo.
+echo Starting CareerLens...
+echo.
+
+"%PYTHON%" run.py
+
+if errorlevel 1 (
+    echo.
+    echo [ERROR] CareerLens stopped unexpectedly.
+    pause
+)
 
 endlocal

@@ -19,7 +19,7 @@ class LLMUnavailable(RuntimeError):
 
 
 def _call_ollama(system_prompt: str, messages: list[dict]) -> str:
-    base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+    base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/") 
     model = os.getenv("OLLAMA_MODEL", "llama3.1")
 
     payload_messages = [{"role": "system", "content": system_prompt}, *messages]
@@ -60,7 +60,7 @@ def call_llm(system_prompt: str, messages: list[dict]) -> str:
     messages: list of {"role": "user"|"assistant", "content": str}, in order,
     ending with the newest user message.
     """
-    provider = os.getenv("LLM_PROVIDER", "ollama").lower()
+    provider = os.getenv("LLM_PROVIDER", "ollama").lower() # detect provider from env var, default to ollama
 
     try:
         if provider == "openai":
