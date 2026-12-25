@@ -26,7 +26,7 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/ali.jpg" width="150" alt="Ali – Frontend & UI" />
+      <img src="frontend/static/img/developers/ali.jpg" width="150" height="150" alt="Ali – Frontend & UI" />
     </td>
     <td valign="top">
       <strong>Role:</strong> Frontend &amp; UI<br />
@@ -48,7 +48,7 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/khoskia.jpg" width="150" alt="Khoskia – CV Processing & Extraction" />
+      <img src="frontend/static/img/developers/khoskia.jpg" width="150" height="150" alt="Khoskia – CV Processing & Extraction" />
     </td>
     <td valign="top">
       <strong>Role:</strong> CV Processing &amp; Extraction<br />
@@ -70,7 +70,7 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/abdelaziz.jpg" width="150" alt="Abdelaziz – Career Evaluation & Skill Gap Analysis" />
+      <img src="frontend/static/img/developers/abdelaziz.jpg" width="150" height="150" alt="Abdelaziz – Career Evaluation & Skill Gap Analysis" />
     </td>
     <td valign="top">
       <strong>Role:</strong> Career Evaluation &amp; Skill Gap Analysis<br />
@@ -92,7 +92,7 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/rafiq.jpg" width="150" alt="Rafiq – Job Discovery & Web Scraping" />
+      <img src="frontend/static/img/developers/rafiq.jpg" width="150" height="150" alt="Rafiq – Job Discovery & Web Scraping" />
     </td>
     <td valign="top">
       <strong>Role:</strong> Job Discovery &amp; Web Scraping<br />
@@ -114,7 +114,7 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/gamal.jpg" width="150" alt="Gamal – Job Matching & Ranking" />
+      <img src="frontend/static/img/developers/gamal.jpg" width="150" height="150" alt="Gamal – Job Matching & Ranking" />
     </td>
     <td valign="top">
       <strong>Role:</strong> Job Matching &amp; Ranking<br />
@@ -136,7 +136,7 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/abu-salem.jpg" width="150" alt="Abu Salem – AI Interview System" />
+      <img src="frontend/static/img/developers/abu-salem.jpg" width="150" height="150" alt="Abu Salem – AI Interview System" />
     </td>
     <td valign="top">
       <strong>Role:</strong> AI Interview System<br />
@@ -158,7 +158,7 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/nasser.jpg" width="150" alt="Nasser – LLM Integration & Context Management" />
+      <img src="frontend/static/img/developers/nasser.jpg" width="150" height="150" alt="Nasser – LLM Integration & Context Management" />
     </td>
     <td valign="top">
       <strong>Role:</strong> LLM Integration &amp; Context Management<br />
@@ -180,7 +180,7 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/member-8.jpg" width="150" alt="Member 8 – Backend Architecture & Integration" />
+      <img src="frontend/static/img/developers/member-8.jpg" width="150" height="150" alt="Member 8 – Backend Architecture & Integration" />
     </td>
     <td valign="top">
       <strong>Role:</strong> Backend Architecture &amp; Integration<br />
