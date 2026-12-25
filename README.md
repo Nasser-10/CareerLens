@@ -131,25 +131,25 @@ CareerLens AI is built by an 8-member engineering team. See [DEVELOPERS.md](DEVE
   <tr>
     <td align="center" width="25%">
       <img src="frontend/static/img/developers/ali.jpg" width="140" height="140" alt="Ali – Frontend & UI" /><br />
-      <strong>Ali</strong><br />
+      <strong>Ali Zweiny</strong><br />
       <sub>Frontend &amp; UI</sub><br />
       <code>Frontend</code>
     </td>
     <td align="center" width="25%">
       <img src="frontend/static/img/developers/khoskia.jpg" width="140" height="140" alt="Khoskia – CV Processing & Extraction" /><br />
-      <strong>Khoskia</strong><br />
+      <strong>Mohamed Khaskia</strong><br />
       <sub>CV Processing &amp; Extraction</sub><br />
       <code>NLP / Parsing</code>
     </td>
     <td align="center" width="25%">
       <img src="frontend/static/img/developers/abdelaziz.jpg" width="140" height="140" alt="Abdelaziz – Career Evaluation & Skill Gap Analysis" /><br />
-      <strong>Abdelaziz</strong><br />
+      <strong>Abdelaziz Osama</strong><br />
       <sub>Career Evaluation &amp; Skill Gaps</sub><br />
       <code>Evaluation</code>
     </td>
     <td align="center" width="25%">
       <img src="frontend/static/img/developers/rafiq.jpg" width="140" height="140" alt="Rafiq – Job Discovery & Web Scraping" /><br />
-      <strong>Rafiq</strong><br />
+      <strong>Mohamed Rafiq</strong><br />
       <sub>Job Discovery &amp; Web Scraping</sub><br />
       <code>Data Collection</code>
     </td>
@@ -157,25 +157,25 @@ CareerLens AI is built by an 8-member engineering team. See [DEVELOPERS.md](DEVE
   <tr>
     <td align="center" width="25%">
       <img src="frontend/static/img/developers/gamal.jpg" width="140" height="140" alt="Gamal – Job Matching & Ranking" /><br />
-      <strong>Gamal</strong><br />
+      <strong>Gamal Ashraf</strong><br />
       <sub>Job Matching &amp; Ranking</sub><br />
       <code>Matching Engine</code>
     </td>
     <td align="center" width="25%">
       <img src="frontend/static/img/developers/abu-salem.jpg" width="140" height="140" alt="Abu Salem – AI Interview System" /><br />
-      <strong>Abu Salem</strong><br />
+      <strong>Mohamed Abu Salem</strong><br />
       <sub>AI Interview System</sub><br />
       <code>AI Assistant</code>
     </td>
     <td align="center" width="25%">
       <img src="frontend/static/img/developers/nasser.jpg" width="140" height="140" alt="Nasser – LLM Integration & Context Management" /><br />
-      <strong>Nasser</strong><br />
+      <strong>Mohamed Nasser</strong><br />
       <sub>LLM Integration &amp; Context</sub><br />
       <code>LLM / GenAI</code>
     </td>
     <td align="center" width="25%">
       <img src="frontend/static/img/developers/member-8.jpg" width="140" height="140" alt="Member 8 – Backend Architecture & Integration" /><br />
-      <strong>Member 8</strong><br />
+      <strong>Abdalrahman Hossam</strong><br />
       <sub>Backend Architecture &amp; Integration</sub><br />
       <code>Backend</code>
     </td>

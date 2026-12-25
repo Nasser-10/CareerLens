@@ -8,14 +8,14 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 
 | # | Developer | System Role | Domain | Primary Modules |
 |---|---|---|---|---|
-| 01 | **Ali** | Frontend & UI | `Frontend` | `frontend/templates/index.html`, `frontend/static/css/styles.css`, `frontend/static/js/app.js` |
-| 02 | **Khoskia** | CV Processing & Extraction | `NLP / Parsing` | `src/cv/parser.py`, `src/cv/extractor.py`, `src/cv/quality.py` |
-| 03 | **Abdelaziz** | Career Evaluation & Skill Gap Analysis | `Evaluation` | `src/evaluation/positions.py`, `src/evaluation/scorer.py` |
-| 04 | **Rafiq** | Job Discovery & Web Scraping | `Data Collection` | `src/matching/jobs.py` |
-| 05 | **Gamal** | Job Matching & Ranking | `Matching Engine` | `src/matching/matcher.py` |
-| 06 | **Abu Salem** | AI Interview System | `AI Assistant` | `src/assistant/interview.py`, `api/routes/assistant.py` |
-| 07 | **Nasser** | LLM Integration & Context Management | `LLM / GenAI` | `src/assistant/llm.py`, `src/assistant/context.py`, `src/assistant/chat.py` |
-| 08 | **Member 8** | Backend Architecture & Integration | `Backend` | `api/`, `frontend/app.py`, `frontend/db.py`, `run.py`, `tests/` |
+| 01 | **Ali Zweiny** | Frontend & UI | `Frontend` | `frontend/templates/index.html`, `frontend/static/css/styles.css`, `frontend/static/js/app.js` |
+| 02 | **Mohamed Khaskia** | CV Processing & Extraction | `NLP / Parsing` | `src/cv/parser.py`, `src/cv/extractor.py`, `src/cv/quality.py` |
+| 03 | **Abdelaziz Osama** | Career Evaluation & Skill Gap Analysis | `Evaluation` | `src/evaluation/positions.py`, `src/evaluation/scorer.py` |
+| 04 | **Mohamed Rafiq** | Job Discovery & Web Scraping | `Data Collection` | `src/matching/jobs.py` |
+| 05 | **Gamal Ashraf** | Job Matching & Ranking | `Matching Engine` | `src/matching/matcher.py` |
+| 06 | **Mohamed Abu Salem** | AI Interview System | `AI Assistant` | `src/assistant/interview.py`, `api/routes/assistant.py` |
+| 07 | **Mohamed Nasser** | LLM Integration & Context Management | `LLM / GenAI` | `src/assistant/llm.py`, `src/assistant/context.py`, `src/assistant/chat.py` |
+| 08 | **Abdalrahman Hossam** | Backend Architecture & Integration | `Backend` | `api/`, `frontend/app.py`, `frontend/db.py`, `run.py`, `tests/` |
 
 ---
 
