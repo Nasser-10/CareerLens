@@ -3,9 +3,11 @@ __pycache__/
 .venv/
 .env
 .pytest_cache/
-.streamlit/
 data/uploads/*
 data/processed/*
+data/.dev_secrets.json
 !.gitkeep
 *.db
+*.db-wal
+*.db-shm
 .DS_Store

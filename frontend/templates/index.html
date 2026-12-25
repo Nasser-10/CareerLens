@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ initial_theme }}" data-glass="{{ initial_glass }}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>CareerLens AI — Career Intelligence Workspace</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ asset_v }}" />
+</head>
+<body>
+  <!-- Pixel-Assembly Startup Preloader -->
+  <div id="pixel-splash" class="pixel-splash" role="status" aria-live="polite" aria-label="Loading CareerLens AI">
+    <div class="pixel-splash-inner">
+      <canvas id="pixel-splash-canvas" class="pixel-splash-canvas" aria-hidden="true"></canvas>
+      <div class="splash-footer">
+        <span id="splash-status" class="splash-status mono">ASSEMBLING PIXELS · CAREERLENS AI</span>
+        <progress id="splash-progress" class="meter splash-meter" max="100" value="0"></progress>
+      </div>
+    </div>
+    <button id="splash-skip-btn" class="btn btn-ghost btn-sm splash-skip" type="button">Skip intro</button>
+  </div>
+
+  <!-- Ambient canvas (visible when Glass UI widgets mode is active) -->
+  <div class="ambient-backdrop" aria-hidden="true">
+    <span class="ambient-orb orb-1"></span>
+    <span class="ambient-orb orb-2"></span>
+    <span class="ambient-orb orb-3"></span>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Utility Bar -->
+    <header class="topbar surface-widget">
+      <div class="topbar-left">
+        <a href="#overview" class="brand" aria-label="CareerLens AI Home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m20 20-3.5-3.5"></path>
+              <path d="M11 8v6"></path>
+              <path d="M8 11h6"></path>
+            </svg>
+          </span>
+          <span class="brand-name">CareerLens <span class="brand-accent">AI</span></span>
+        </a>
+        <div id="api-status-pill" class="status-pill" title="Flask BFF + FastAPI Core status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="api-status-text">Connecting...</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <!-- Glass UI Widgets Switch -->
+        <button id="glass-toggle" class="control-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Glass UI widgets" title="Toggle Glass UI Widgets">
+          <span class="control-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="4"></rect>
+              <path d="M3 12h18"></path>
+              <path d="M12 3v18"></path>
+            </svg>
+          </span>
+          <span class="control-label">Glass UI</span>
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        </button>
+
+        <!-- Theme Mode Toggle (Dark / Light) -->
+        <button id="theme-toggle" class="control-switch" type="button" role="switch" aria-checked="true" aria-label="Toggle dark or light theme" title="Switch Theme">
+          <span id="theme-icon-dark" class="control-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+          </span>
+          <span id="theme-icon-light" class="control-icon is-hidden" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path><path d="M12 20v2"></path>
+              <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+              <path d="M2 12h2"></path><path d="M20 12h2"></path>
+              <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+            </svg>
+          </span>
+          <span id="theme-label" class="control-label">Dark</span>
+        </button>
+
+        <!-- About Developers Shortcut -->
+        <button id="open-developers-btn" class="icon-btn" type="button" aria-label="Open About Developers section" title="About Developers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          <span class="btn-text-desktop">Developers</span>
+        </button>
+
+        <!-- History Drawer Trigger -->
+        <button id="open-history-btn" class="icon-btn" type="button" aria-label="Open saved history and job tracker" title="History & Saved Jobs">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+            <path d="M12 7v5l4 2"></path>
+          </svg>
+          <span class="btn-text-desktop">Workspace</span>
+        </button>
+
+        <!-- Account Button -->
+        <button id="open-auth-btn" class="btn btn-secondary btn-sm" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span id="auth-btn-label">Sign in</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-container">
+      <!-- Signed-Out Workspace Gate (Shown until user signs in) -->
+      <section id="workspace-auth-gate" class="auth-gate surface-widget" aria-labelledby="gate-heading">
+        <div class="auth-gate-hero">
+          <div class="eyebrow">Private Career Intelligence Workspace</div>
+          <h1 id="gate-heading">Sign in to access your CareerLens workspace &amp; uploaded CVs.</h1>
+          <p class="muted-text">
+            Your uploaded resumes, ATS quality audits, weighted role readiness scores, live job matches,
+            and AI interview transcripts are private to your account. Sign in or create a free account to unlock the full workspace.
+          </p>
+          <div class="auth-gate-actions">
+            <button id="gate-signin-btn" class="btn btn-primary" type="button">Sign In to Workspace</button>
+            <button id="gate-register-btn" class="btn btn-secondary" type="button">Create Free Account</button>
+            <button id="gate-developers-btn" class="btn btn-ghost" type="button">About Developers</button>
+          </div>
+        </div>
+        <div class="empty-grid mt-lg">
+          <div class="step-card surface-subtle">
+            <span class="step-num mono">01 · PRIVATE VAULT</span>
+            <h3>Your Uploaded CV Files</h3>
+            <p>Every PDF and DOCX you upload is stored securely under your account so you can reopen results or download your files anytime.</p>
+          </div>
+          <div class="step-card surface-subtle">
+            <span class="step-num mono">02 · ROLE INTELLIGENCE</span>
+            <h3>ATS Audit &amp; Skill Gaps</h3>
+            <p>Benchmark readiness across all 5 AI &amp; ML tracks with weighted skill gaps and a tailored 4-week execution sprint.</p>
+          </div>
+          <div class="step-card surface-subtle">
+            <span class="step-num mono">03 · CAREER EXECUTION</span>
+            <h3>Live Jobs &amp; Interview Lab</h3>
+            <p>Rank live openings against your exact CV, track saved applications, and rehearse with a CV-grounded AI interviewer.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Authenticated Workspace (Only visible to signed-in users) -->
+      <div id="workspace-authenticated-area" class="is-hidden">
+      <!-- Compact Executive Hero & Intake Deck -->
+      <section class="intake-hero surface-widget" aria-labelledby="hero-heading">
+        <div class="hero-copy">
+          <div class="eyebrow">Evidence-Based Career Intelligence</div>
+          <h1 id="hero-heading">Turn your CV into an actionable engineering career plan.</h1>
+          <p>
+            Upload a PDF or DOCX resume, benchmark readiness across AI &amp; ML roles, audit ATS structure,
+            rank live opportunities against your real skill graph, and run tailored technical interviews.
+          </p>
+        </div>
+
+        <div class="intake-panel surface-subtle">
+          <div class="intake-mode-bar" role="tablist" aria-label="CV input method">
+            <button type="button" class="mode-tab is-active" data-intake-mode="file" role="tab" aria-selected="true">
+              Upload PDF / DOCX
+            </button>
+            <button type="button" class="mode-tab" data-intake-mode="text" role="tab" aria-selected="false">
+              Paste CV Text
+            </button>
+            <button type="button" id="load-sample-btn" class="mode-tab mode-tab-action">
+              Load Sample CV
+            </button>
+          </div>
+
+          <div id="intake-file-panel" class="intake-body">
+            <label id="dropzone" class="dropzone" for="cv-file-input">
+              <input id="cv-file-input" type="file" accept=".pdf,.docx" class="sr-only" />
+              <span class="dropzone-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+              </span>
+              <span class="dropzone-title" id="dropzone-title">Drop your CV here or click to browse</span>
+              <span class="dropzone-sub" id="dropzone-sub">PDF or DOCX up to 5 MB · Magic-byte verified on server</span>
+            </label>
+          </div>
+
+          <div id="intake-text-panel" class="intake-body is-hidden">
+            <label for="cv-text-input" class="sr-only">Paste CV content</label>
+            <textarea
+              id="cv-text-input"
+              class="textarea"
+              rows="5"
+              placeholder="Paste your CV text (Summary, Experience, Projects, Skills, Education)..."
+            ></textarea>
+          </div>
+
+          <div class="intake-controls">
+            <div class="field-group">
+              <label for="target-position-select" class="field-label">Target Position</label>
+              <select id="target-position-select" class="select">
+                <option value="AI Engineer">AI Engineer</option>
+                <option value="ML Engineer">ML Engineer</option>
+                <option value="NLP Engineer">NLP Engineer</option>
+                <option value="Computer Vision Engineer">Computer Vision Engineer</option>
+                <option value="Generative AI Engineer">Generative AI Engineer</option>
+              </select>
+            </div>
+            <button id="analyze-btn" class="btn btn-primary" type="button">
+              <span class="btn-spinner is-hidden" id="analyze-spinner" aria-hidden="true"></span>
+              <span id="analyze-btn-text">Analyze CV</span>
+            </button>
+          </div>
+
+          <div id="active-cv-banner" class="active-banner is-hidden">
+            <span class="active-badge">Active Profile</span>
+            <span id="active-cv-meta"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Workspace Primary Navigation Tabs -->
+      <nav class="workspace-nav surface-widget" role="tablist" aria-label="Workspace sections">
+        <button class="nav-tab is-active" type="button" role="tab" aria-selected="true" data-tab="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span>Overview</span>
+        </button>
+        <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="audit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>
+          <span>CV Audit</span>
+        </button>
+        <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="gaps">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+          <span>Skill Gaps</span>
+          <span id="nav-gap-count" class="nav-pill is-hidden">0</span>
+        </button>
+        <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="jobs">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+          <span>Job Matches</span>
+          <span id="nav-job-count" class="nav-pill is-hidden">0</span>
+        </button>
+        <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="interview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Interview Lab</span>
+        </button>
+        <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="copilot">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3"/><path d="M12 18v3"/><path d="m4.93 4.93 2.12 2.12"/><path d="m16.95 16.95 2.12 2.12"/><path d="M3 12h3"/><path d="M18 12h3"/><circle cx="12" cy="12" r="4"/></svg>
+          <span>Career Copilot</span>
+        </button>
+        <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="saved-cvs">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          <span>Saved CVs</span>
+          <span id="nav-saved-cv-count" class="nav-pill is-hidden">0</span>
+        </button>
+        <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="developers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>About Developers</span>
+        </button>
+      </nav>
+
+      <!-- TAB 1: OVERVIEW -->
+      <section id="panel-overview" class="tab-panel is-active" role="tabpanel">
+        <div id="overview-empty" class="empty-state surface-widget">
+          <div class="empty-grid">
+            <div class="step-card surface-subtle">
+              <span class="step-num mono">01</span>
+              <h3>Upload or Paste CV</h3>
+              <p>PDF and DOCX files are verified by magic bytes, parsed securely, and audited for ATS readiness.</p>
+            </div>
+            <div class="step-card surface-subtle">
+              <span class="step-num mono">02</span>
+              <h3>Benchmark Role Fit</h3>
+              <p>Compare your skills and verified experience across all 5 AI &amp; ML engineering tracks simultaneously.</p>
+            </div>
+            <div class="step-card surface-subtle">
+              <span class="step-num mono">03</span>
+              <h3>Execute &amp; Practice</h3>
+              <p>Track live CV-matched openings, follow a 4-week gap sprint, and rehearse with a CV-grounded interviewer.</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="overview-content" class="is-hidden">
+          <!-- KPI Strip -->
+          <div class="kpi-grid">
+            <article class="kpi-card kpi-gauge-card surface-widget">
+              <div class="gauge-wrap">
+                <svg class="radial-gauge" viewBox="0 0 120 120" aria-hidden="true">
+                  <circle class="gauge-track" cx="60" cy="60" r="50"></circle>
+                  <circle id="overview-gauge-arc" class="gauge-fill" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="314.16"></circle>
+                </svg>
+                <div class="gauge-center">
+                  <span id="kpi-overall-score" class="mono gauge-number">0%</span>
+                  <span class="gauge-caption">Readiness</span>
+                </div>
+              </div>
+              <div class="gauge-meta">
+                <span class="metric-label">Target Role</span>
+                <strong id="kpi-target-role">—</strong>
+                <span id="kpi-level-basis" class="muted-text"></span>
+              </div>
+            </article>
+
+            <article class="kpi-card surface-widget">
+              <span class="metric-label">Career Level</span>
+              <div id="kpi-level" class="metric-value">—</div>
+              <span id="kpi-exp" class="metric-sub mono">0 yrs experience</span>
+            </article>
+
+            <article class="kpi-card surface-widget">
+              <span class="metric-label">Skill Coverage</span>
+              <div id="kpi-skill-score" class="metric-value mono">0%</div>
+              <span id="kpi-skill-ratio" class="metric-sub">0 / 0 weighted skills</span>
+            </article>
+
+            <article class="kpi-card surface-widget">
+              <span class="metric-label">ATS Quality Grade</span>
+              <div id="kpi-ats-score" class="metric-value mono">—</div>
+              <span id="kpi-projects-count" class="metric-sub">0 projects detected</span>
+            </article>
+          </div>
+
+          <!-- Dual Column: Role Fit Comparison + Detected Skills -->
+          <div class="split-grid">
+            <article class="panel-card surface-widget">
+              <div class="card-header">
+                <div>
+                  <h2>Multi-Role Fit Matrix</h2>
+                  <p class="muted-text">Your CV scored across every supported engineering track.</p>
+                </div>
+                <span id="best-fit-badge" class="badge badge-accent">Best Fit</span>
+              </div>
+              <div id="role-comparison-list" class="comparison-list"></div>
+            </article>
+
+            <article class="panel-card surface-widget">
+              <div class="card-header">
+                <div>
+                  <h2>Detected Skill Graph</h2>
+                  <p class="muted-text">Highlighted skills directly satisfy target-role requirements.</p>
+                </div>
+                <span id="detected-skill-total" class="badge mono">0</span>
+              </div>
+              <div id="overview-skills-pills" class="pill-cloud"></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: CV AUDIT & PROFILE -->
+      <section id="panel-audit" class="tab-panel" role="tabpanel">
+        <div id="audit-empty" class="empty-inline surface-widget">
+          Analyze a CV to inspect its structured profile, ATS audit checks, and detected projects.
+        </div>
+        <div id="audit-content" class="is-hidden">
+          <div class="split-grid">
+            <article class="panel-card surface-widget">
+              <div class="card-header">
+                <div>
+                  <h2>ATS &amp; CV Quality Audit</h2>
+                  <p class="muted-text">Automated check of structure, quantification, verbs, and parseability.</p>
+                </div>
+                <span id="audit-grade-badge" class="badge badge-success mono">—</span>
+              </div>
+              <div id="audit-checks-list" class="check-list"></div>
+              <div class="divider"></div>
+              <h3>Actionable CV Improvements</h3>
+              <ul id="audit-suggestions-list" class="bullet-list"></ul>
+            </article>
+
+            <article class="panel-card surface-widget">
+              <div class="card-header">
+                <div>
+                  <h2>Extracted Projects</h2>
+                  <p class="muted-text">Isolated strictly from your Projects section (courses excluded).</p>
+                </div>
+                <span id="audit-projects-badge" class="badge mono">0</span>
+              </div>
+              <div id="audit-projects-list" class="stack-list"></div>
+              <div class="divider"></div>
+              <h3>Sections Detected</h3>
+              <div id="audit-sections-list" class="pill-cloud"></div>
+            </article>
+          </div>
+
+          <article class="panel-card surface-widget mt-lg">
+            <div class="card-header">
+              <div>
+                <h2>Extracted Raw Text</h2>
+                <p class="muted-text">Verify how automated parsers and ATS systems read your document.</p>
+              </div>
+              <span id="audit-word-count" class="badge mono">0 words</span>
+            </div>
+            <pre id="audit-raw-text" class="code-viewer"></pre>
+          </article>
+        </div>
+      </section>
+
+      <!-- TAB 3: SKILL GAPS & ROADMAP -->
+      <section id="panel-gaps" class="tab-panel" role="tabpanel">
+        <div id="gaps-empty" class="empty-inline surface-widget">
+          Analyze a CV first to generate weighted skill gaps and a 4-week execution sprint.
+        </div>
+        <div id="gaps-content" class="is-hidden">
+          <div class="kpi-grid kpi-grid-compact">
+            <article class="kpi-card surface-widget">
+              <span class="metric-label">Skill Coverage</span>
+              <div id="gap-kpi-coverage" class="metric-value mono">0%</div>
+              <progress id="gap-coverage-bar" class="meter" max="100" value="0"></progress>
+            </article>
+            <article class="kpi-card surface-widget">
+              <span class="metric-label">Missing Skills</span>
+              <div id="gap-kpi-missing" class="metric-value mono">0</div>
+              <span class="metric-sub">Ranked by role impact</span>
+            </article>
+            <article class="kpi-card surface-widget">
+              <span class="metric-label">Critical Priority</span>
+              <div id="gap-kpi-critical" class="metric-value mono text-danger">0</div>
+              <span class="metric-sub">Weight 9–10 / 10</span>
+            </article>
+            <article class="kpi-card surface-widget">
+              <span class="metric-label">Top Next Focus</span>
+              <div id="gap-kpi-focus" class="metric-value metric-value-sm">—</div>
+              <span class="metric-sub">Highest ROI improvement</span>
+            </article>
+          </div>
+
+          <div class="filter-bar surface-widget">
+            <div class="filter-pills" role="group" aria-label="Filter gaps by priority">
+              <button type="button" class="filter-pill is-active" data-gap-filter="All">All Gaps</button>
+              <button type="button" class="filter-pill" data-gap-filter="Critical">Critical</button>
+              <button type="button" class="filter-pill" data-gap-filter="High">High</button>
+              <button type="button" class="filter-pill" data-gap-filter="Medium">Medium</button>
+            </div>
+          </div>
+
+          <div id="gaps-list" class="card-grid"></div>
+
+          <article class="panel-card surface-widget mt-lg">
+            <div class="card-header">
+              <div>
+                <h2>4-Week Execution Sprint</h2>
+                <p class="muted-text">Sequenced weekly milestones tailored to close your highest-impact gaps.</p>
+              </div>
+            </div>
+            <div id="sprint-roadmap-list" class="sprint-grid"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- TAB 4: JOB MATCHES & TRACKER -->
+      <section id="panel-jobs" class="tab-panel" role="tabpanel">
+        <div id="jobs-empty" class="empty-inline surface-widget">
+          Analyze a CV to discover and rank live jobs against your real skills and experience.
+        </div>
+        <div id="jobs-content" class="is-hidden">
+          <div class="toolbar surface-widget">
+            <div class="toolbar-filters">
+              <input id="job-search-input" class="input" type="search" placeholder="Filter by title, company, or skill..." aria-label="Filter jobs" />
+              <label class="range-control">
+                <span>Min Score: <strong id="job-min-score-label" class="mono">0%</strong></span>
+                <input id="job-min-score" type="range" min="0" max="90" step="10" value="0" />
+              </label>
+              <label class="checkbox-control">
+                <input id="job-remote-only" type="checkbox" />
+                <span>Remote only</span>
+              </label>
+            </div>
+            <div class="toolbar-actions">
+              <button id="refresh-jobs-btn" class="btn btn-primary btn-sm" type="button">
+                <span class="btn-spinner is-hidden" id="jobs-spinner" aria-hidden="true"></span>
+                <span>Refresh Live Jobs</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="jobs-warning" class="alert alert-warning is-hidden"></div>
+          <div id="jobs-list" class="jobs-grid"></div>
+
+          <details id="jobs-diagnostics-box" class="diagnostics-box surface-widget is-hidden">
+            <summary>Job Source Diagnostics</summary>
+            <pre id="jobs-diagnostics-json" class="code-viewer"></pre>
+          </details>
+        </div>
+      </section>
+
+      <!-- TAB 5: INTERVIEW LAB -->
+      <section id="panel-interview" class="tab-panel" role="tabpanel">
+        <div id="interview-empty" class="empty-inline surface-widget">
+          Analyze a CV first so the Interview Lab can build questions grounded in your actual projects and skills.
+        </div>
+        <div id="interview-content" class="is-hidden">
+          <div id="interview-active-view" class="interview-layout">
+            <article class="panel-card surface-widget">
+              <div class="interview-top">
+                <span id="interview-progress-label" class="eyebrow mono">Question 1 of 8</span>
+                <div class="interview-meta-right">
+                  <span id="interview-timer" class="badge mono">00:00</span>
+                  <button id="regenerate-interview-btn" class="btn btn-ghost btn-sm" type="button">New Set</button>
+                </div>
+              </div>
+              <progress id="interview-progress-bar" class="meter" max="100" value="12"></progress>
+              <h2 id="interview-question-text" class="interview-question"></h2>
+              <span id="interview-focus-badge" class="badge badge-accent">Focus</span>
+
+              <div class="mt-md">
+                <label for="interview-answer-input" class="field-label">Your Answer</label>
+                <textarea
+                  id="interview-answer-input"
+                  class="textarea"
+                  rows="7"
+                  placeholder="Structure your response clearly: context, architecture or trade-offs, and measurable impact..."
+                ></textarea>
+                <div class="answer-footer">
+                  <span id="answer-word-count" class="muted-text mono">0 words</span>
+                  <button id="submit-answer-btn" class="btn btn-primary" type="button">
+                    <span class="btn-spinner is-hidden" id="interview-spinner" aria-hidden="true"></span>
+                    <span>Submit &amp; Evaluate</span>
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <aside class="panel-card surface-widget">
+              <div class="card-header">
+                <h3>Session Progress</h3>
+                <span id="interview-running-avg" class="badge mono">—</span>
+              </div>
+              <div id="interview-live-results" class="stack-list">
+                <p class="muted-text">Evaluated answers will appear here with instant scoring and feedback.</p>
+              </div>
+            </aside>
+          </div>
+
+          <div id="interview-summary-view" class="panel-card surface-widget is-hidden">
+            <div class="card-header">
+              <div>
+                <span class="eyebrow">Interview Complete</span>
+                <h2 id="interview-final-score">Final Score: 0 / 10</h2>
+                <p class="muted-text">Saved to your workspace history automatically.</p>
+              </div>
+              <button id="restart-interview-btn" class="btn btn-primary" type="button">Generate New Interview</button>
+            </div>
+            <div id="interview-summary-list" class="stack-list mt-md"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: CAREER COPILOT CHAT -->
+      <section id="panel-copilot" class="tab-panel" role="tabpanel">
+        <div id="copilot-empty" class="empty-inline surface-widget">
+          Analyze a CV first to chat with CareerLens Copilot using your real profile, gaps, and matched jobs.
+        </div>
+        <div id="copilot-content" class="copilot-card surface-widget is-hidden">
+          <div class="card-header">
+            <div>
+              <h2>CareerLens Copilot</h2>
+              <p class="muted-text">Context-aware engineering career advisor grounded in your active CV.</p>
+            </div>
+            <span id="copilot-mode-badge" class="badge">Ready</span>
+          </div>
+
+          <div class="prompt-chips" id="copilot-prompts">
+            <button type="button" class="chip-btn" data-prompt="Build me a 30-day roadmap to close my top skill gaps.">30-day roadmap</button>
+            <button type="button" class="chip-btn" data-prompt="How can I rewrite my project bullet points to stand out?">Upgrade CV bullets</button>
+            <button type="button" class="chip-btn" data-prompt="Am I ready for the next seniority level?">Level readiness</button>
+            <button type="button" class="chip-btn" data-prompt="Which top skill gaps should I prioritize first and why?">Top skill gaps</button>
+          </div>
+
+          <div id="copilot-messages" class="chat-feed" aria-live="polite"></div>
+
+          <form id="copilot-form" class="chat-form">
+            <label for="copilot-input" class="sr-only">Ask CareerLens Copilot</label>
+            <input id="copilot-input" class="input" type="text" maxlength="1500" placeholder="Ask about your skill gaps, projects, target role, or interview prep..." autocomplete="off" />
+            <button id="copilot-send-btn" class="btn btn-primary" type="submit">Send</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 7: LOGGED-IN USER SAVED CVs & RESULTS -->
+      <section id="panel-saved-cvs" class="tab-panel" role="tabpanel">
+        <div id="saved-cvs-guest" class="empty-state surface-widget">
+          <div class="guest-cta">
+            <span class="eyebrow">Personal Career Vault</span>
+            <h2>Sign in to save every CV and its full results</h2>
+            <p class="muted-text">
+              Logged-in users keep a persistent library of every CV analyzed in this workspace—complete with
+              readiness scores, ATS audits, skill gaps, multi-role comparisons, matched jobs, and custom notes.
+              Any CV you already analyzed as a guest migrates automatically when you sign in.
+            </p>
+            <div class="mt-md">
+              <button id="saved-cvs-signin-btn" class="btn btn-primary" type="button">Sign In or Create Account</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="saved-cvs-content" class="is-hidden">
+          <div class="kpi-grid kpi-grid-compact">
+            <article class="kpi-card surface-widget">
+              <span class="metric-label">Saved CV Results</span>
+              <div id="saved-stat-total" class="metric-value mono">0</div>
+              <span id="saved-stat-unique" class="metric-sub">0 unique CV(s)</span>
+            </article>
+            <article class="kpi-card surface-widget">
+              <span class="metric-label">Best Readiness</span>
+              <div id="saved-stat-best" class="metric-value mono">0%</div>
+              <span class="metric-sub">Highest scored snapshot</span>
+            </article>
+            <article class="kpi-card surface-widget">
+              <span class="metric-label">Average Readiness</span>
+              <div id="saved-stat-avg" class="metric-value mono">0%</div>
+              <span class="metric-sub">Across saved evaluations</span>
+            </article>
+            <article class="kpi-card surface-widget">
+              <span class="metric-label">Tracked Activity</span>
+              <div id="saved-stat-activity" class="metric-value mono">0</div>
+              <span id="saved-stat-activity-sub" class="metric-sub">0 jobs · 0 interviews</span>
+            </article>
+          </div>
+
+          <div class="toolbar surface-widget">
+            <div class="toolbar-filters">
+              <input id="saved-cv-search" class="input" type="search" placeholder="Search saved CVs by title, role, or notes..." aria-label="Search saved CVs" />
+              <select id="saved-cv-role-filter" class="select select-compact" aria-label="Filter saved CVs by role">
+                <option value="All">All Target Roles</option>
+                <option value="AI Engineer">AI Engineer</option>
+                <option value="ML Engineer">ML Engineer</option>
+                <option value="NLP Engineer">NLP Engineer</option>
+                <option value="Computer Vision Engineer">Computer Vision Engineer</option>
+                <option value="Generative AI Engineer">Generative AI Engineer</option>
+              </select>
+            </div>
+            <div class="toolbar-actions">
+              <button id="refresh-saved-cvs-btn" class="btn btn-secondary btn-sm" type="button">Refresh Library</button>
+            </div>
+          </div>
+
+          <div id="saved-cvs-grid" class="saved-cv-grid"></div>
+        </div>
+      </section>
+      </div> <!-- /#workspace-authenticated-area -->
+
+      <!-- TAB 8: ABOUT DEVELOPERS (Accessible to both guests and signed-in users) -->
+      <section id="panel-developers" class="tab-panel" role="tabpanel">
+        <article class="developers-hero surface-widget">
+          <div class="developers-hero-top">
+            <div class="developers-hero-copy">
+              <span class="eyebrow">Engineering Team · 8 Core Contributors</span>
+              <h2>The engineers behind CareerLens AI</h2>
+              <p class="muted-text">
+                CareerLens AI was designed and built by a specialized 8-member engineering team spanning
+                UI architecture, NLP document extraction, career scoring, live job discovery, matching algorithms,
+                AI interview simulation, LLM orchestration, and secure backend engineering.
+              </p>
+            </div>
+            <button id="back-to-workspace-btn" class="btn btn-secondary btn-sm" type="button">Back to Workspace</button>
+          </div>
+          <div class="filter-pills" role="group" aria-label="Filter team by domain">
+            <button type="button" class="filter-pill is-active" data-dev-filter="All">All (8)</button>
+            <button type="button" class="filter-pill" data-dev-filter="Frontend">Frontend</button>
+            <button type="button" class="filter-pill" data-dev-filter="NLP & Evaluation">NLP &amp; Evaluation</button>
+            <button type="button" class="filter-pill" data-dev-filter="Jobs & Matching">Jobs &amp; Matching</button>
+            <button type="button" class="filter-pill" data-dev-filter="AI & LLM">AI &amp; LLM</button>
+            <button type="button" class="filter-pill" data-dev-filter="Backend">Backend</button>
+          </div>
+        </article>
+
+        <div id="developers-grid" class="developers-grid"></div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>CareerLens AI · Flask BFF + FastAPI Core · Secure Career Intelligence</span>
+    </footer>
+  </div>
+
+  <!-- Workspace History & Saved Jobs Drawer -->
+  <div id="drawer-backdrop" class="modal-backdrop is-hidden" aria-hidden="true"></div>
+  <aside id="workspace-drawer" class="drawer surface-widget is-hidden" aria-label="Workspace history and saved jobs">
+    <div class="drawer-header">
+      <h2>Saved Workspace</h2>
+      <button id="close-drawer-btn" class="icon-btn" type="button" aria-label="Close workspace drawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="drawer-tabs">
+      <button type="button" class="mode-tab is-active" data-drawer-tab="analyses">CV History</button>
+      <button type="button" class="mode-tab" data-drawer-tab="saved-jobs">Job Tracker</button>
+      <button type="button" class="mode-tab" data-drawer-tab="interviews">Interviews</button>
+    </div>
+    <div class="drawer-body">
+      <div id="drawer-analyses" class="stack-list"></div>
+      <div id="drawer-saved-jobs" class="stack-list is-hidden"></div>
+      <div id="drawer-interviews" class="stack-list is-hidden"></div>
+    </div>
+  </aside>
+
+  <!-- Authentication Modal -->
+  <div id="auth-modal" class="modal surface-widget is-hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="drawer-header">
+      <h2 id="auth-modal-title">Account &amp; Sync</h2>
+      <button id="close-auth-btn" class="icon-btn" type="button" aria-label="Close account modal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div id="auth-signed-in-view" class="is-hidden">
+      <p class="muted-text">Signed in as <strong id="signed-in-name"></strong> (<span id="signed-in-email"></span>).</p>
+      <p class="muted-text mt-sm">Your CV snapshots, saved jobs, interviews, and theme/glass preferences are synced to your account.</p>
+      <button id="logout-btn" class="btn btn-danger mt-md" type="button">Sign out</button>
+    </div>
+
+    <div id="auth-forms-view">
+      <div id="auth-notice" class="alert alert-warning is-hidden"></div>
+      <div class="drawer-tabs">
+        <button type="button" class="mode-tab is-active" data-auth-mode="login">Sign In</button>
+        <button type="button" class="mode-tab" data-auth-mode="register">Create Account</button>
+      </div>
+      <form id="auth-form" class="auth-form">
+        <div id="auth-name-group" class="field-group is-hidden">
+          <label for="auth-name" class="field-label">Full Name</label>
+          <input id="auth-name" class="input" type="text" maxlength="80" autocomplete="name" placeholder="Alex Morgan" />
+        </div>
+        <div class="field-group">
+          <label for="auth-email" class="field-label">Email</label>
+          <input id="auth-email" class="input" type="email" required autocomplete="email" placeholder="you@example.com" />
+        </div>
+        <div class="field-group">
+          <label for="auth-password" class="field-label">Password</label>
+          <input id="auth-password" class="input" type="password" required minlength="8" autocomplete="current-password" placeholder="Min 8 chars, letters + numbers" />
+          <span id="auth-password-hint" class="muted-text is-hidden">Use at least 8 characters including letters and at least 1 number.</span>
+        </div>
+        <div id="auth-error" class="alert alert-danger is-hidden"></div>
+        <button id="auth-submit-btn" class="btn btn-primary" type="submit">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Saved CV Title & Notes Modal -->
+  <div id="edit-cv-modal" class="modal surface-widget is-hidden" role="dialog" aria-modal="true" aria-labelledby="edit-cv-modal-title">
+    <div class="drawer-header">
+      <h2 id="edit-cv-modal-title">Edit Saved CV Details</h2>
+      <button id="close-edit-cv-btn" class="icon-btn" type="button" aria-label="Close edit CV modal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <form id="edit-cv-form" class="auth-form">
+      <input id="edit-cv-id" type="hidden" />
+      <div class="field-group">
+        <label for="edit-cv-title" class="field-label">CV Label / Version Name</label>
+        <input id="edit-cv-title" class="input" type="text" required maxlength="120" placeholder="e.g., AI Engineer CV — Q1 Final" />
+      </div>
+      <div class="field-group">
+        <label for="edit-cv-notes" class="field-label">Workspace Notes</label>
+        <textarea id="edit-cv-notes" class="textarea" rows="4" maxlength="1000" placeholder="Add reminders on what changed in this CV version or which companies you targeted..."></textarea>
+      </div>
+      <div id="edit-cv-error" class="alert alert-danger is-hidden"></div>
+      <button id="edit-cv-submit-btn" class="btn btn-primary" type="submit">Save Changes</button>
+    </form>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}?v={{ asset_v }}" defer></script>
+</body>
+</html>

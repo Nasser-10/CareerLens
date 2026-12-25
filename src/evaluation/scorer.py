@@ -1,4 +1,4 @@
-from src.evaluation.positions import get_position_profile
+from src.evaluation.positions import POSITION_PROFILES, get_position_profile
 
 # Career level is determined by real professional experience, not by an
 # arbitrary percentage. Skills are then used to calculate role readiness.
@@ -42,6 +42,18 @@ GAP_GUIDANCE = {
     "LLM": (
         "LLM fundamentals help you design prompts, context handling, evaluation, and production behavior.",
         "Build and evaluate an LLM feature with structured prompts, context limits, and failure handling."
+    ),
+    "Kubernetes": (
+        "Kubernetes enables resilient autoscaling and zero-downtime rollouts for production ML services.",
+        "Write a Deployment, Service, and HPA manifest for a containerized inference API."
+    ),
+    "PyTorch": (
+        "PyTorch is the industry standard for deep learning research and production model training.",
+        "Implement a reproducible training loop with mixed precision, checkpointing, and validation metrics."
+    ),
+    "Transformers": (
+        "Transformer architectures underpin modern NLP, vision, and multimodal AI systems.",
+        "Fine-tune a pretrained transformer on a domain dataset and benchmark baseline vs tuned metrics."
     ),
 }
 
@@ -91,6 +103,65 @@ def _gap_guidance(skill: str, weight: int) -> tuple[str, str]:
         f"{skill} contributes {weight}/10 to the target-role skill profile.",
         f"Learn the core concepts of {skill} and apply them in a small project related to your target role."
     )
+
+
+def build_learning_sprint(missing: list[dict], target_position: str) -> list[dict]:
+    """Convert top missing skills into a concrete 4-week execution roadmap."""
+    if not missing:
+        return [
+            {
+                "week": 1,
+                "title": "Architecture & Portfolio Polish",
+                "focus_skills": [target_position],
+                "deliverable": "Document architecture diagrams, benchmarks, and trade-offs across your top 2 CV projects.",
+            },
+            {
+                "week": 2,
+                "title": "System Design & Mock Interviews",
+                "focus_skills": ["System Design", "Behavioral"],
+                "deliverable": "Complete 2 timed mock interviews and tighten STAR stories around measurable impact.",
+            },
+        ]
+
+    top = missing[:6]
+    sprint: list[dict] = []
+    week1 = top[:2]
+    sprint.append({
+        "week": 1,
+        "title": f"Core Foundations: {', '.join(item['skill'] for item in week1)}",
+        "focus_skills": [item["skill"] for item in week1],
+        "deliverable": week1[0]["recommended_action"],
+    })
+    if len(top) > 2:
+        week2 = top[2:4]
+        sprint.append({
+            "week": 2,
+            "title": f"Applied Integration: {', '.join(item['skill'] for item in week2)}",
+            "focus_skills": [item["skill"] for item in week2],
+            "deliverable": week2[0]["recommended_action"],
+        })
+    else:
+        sprint.append({
+            "week": 2,
+            "title": "Hands-On Mini-Project",
+            "focus_skills": [item["skill"] for item in week1],
+            "deliverable": f"Integrate {week1[0]['skill']} into an existing project with automated tests.",
+        })
+
+    week3_skills = [item["skill"] for item in top[4:6]] or [item["skill"] for item in top[:2]]
+    sprint.append({
+        "week": 3,
+        "title": "Production Hardening & Evaluation",
+        "focus_skills": week3_skills,
+        "deliverable": f"Containerize, benchmark, and add observability/tests to your {target_position} capstone.",
+    })
+    sprint.append({
+        "week": 4,
+        "title": "CV Upgrade & Targeted Applications",
+        "focus_skills": [item["skill"] for item in top[:3]],
+        "deliverable": "Publish your capstone on GitHub with quantitative results, update your CV bullets, and apply to top-matched roles.",
+    })
+    return sprint
 
 
 def evaluate_candidate(profile: dict, target_position: str) -> dict:
@@ -159,6 +230,29 @@ def evaluate_candidate(profile: dict, target_position: str) -> dict:
         "gap_summary": {"critical": critical, "high": high, "medium": medium, "low": len(missing) - critical - high - medium},
         "next_focus": next_focus,
         "recommendations": build_recommendations(missing),
+        "learning_sprint": build_learning_sprint(missing, target_position),
+    }
+
+
+def compare_across_positions(profile: dict) -> dict:
+    """Score the candidate against every supported position to surface best-fit roles."""
+    comparisons = []
+    for position_name in POSITION_PROFILES:
+        result = evaluate_candidate(profile, position_name)
+        comparisons.append({
+            "position": position_name,
+            "overall_score": result["overall_score"],
+            "skill_score": result["skill_score"],
+            "matched_skills_count": result["matched_skills_count"],
+            "required_skills_count": result["required_skills_count"],
+            "missing_skills_count": result["missing_skills_count"],
+            "top_gap": result["next_focus"],
+        })
+    comparisons.sort(key=lambda row: (row["overall_score"], row["skill_score"]), reverse=True)
+    return {
+        "best_fit_position": comparisons[0]["position"] if comparisons else "AI Engineer",
+        "best_fit_score": comparisons[0]["overall_score"] if comparisons else 0.0,
+        "comparisons": comparisons,
     }
 
 

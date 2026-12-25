@@ -1,22 +1,38 @@
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from __future__ import annotations
 
+from fastapi import APIRouter, HTTPException, status
+
+from api.schemas import JobMatchRequest
+from api.security import rate_limit_dependency
 from src.matching.jobs import _BS4_AVAILABLE, rank_jobs
 
 router = APIRouter()
 
 
-class JobMatchRequest(BaseModel):
-    profile: dict
-    target_position: str
-    limit: int = Field(default=12, ge=1, le=30)
-
-
-@router.post("/match")
+@router.post(
+    "/match",
+    dependencies=[rate_limit_dependency("jobs_match", "rate_limit_jobs_rpm")],
+)
 def match_jobs(request: JobMatchRequest):
     try:
-        diagnostics = {}
-        jobs = rank_jobs(request.profile, request.target_position, request.limit, diagnostics=diagnostics)
+        diagnostics: dict = {}
+        jobs = rank_jobs(
+            request.profile.model_dump(),
+            request.target_position,
+            limit=request.limit,
+            diagnostics=diagnostics,
+            force_refresh=request.force_refresh,
+        )
+
+        if request.remote_only:
+            jobs = [job for job in jobs if job.get("remote")]
+        if request.min_score > 0:
+            jobs = [
+                job
+                for job in jobs
+                if job.get("match_score") is not None and float(job["match_score"]) >= request.min_score
+            ]
+
         response = {
             "target_position": request.target_position,
             "count": len(jobs),
@@ -25,14 +41,15 @@ def match_jobs(request: JobMatchRequest):
         }
         if not jobs:
             response["warning"] = (
-                "No jobs were returned by the configured sources. Check source diagnostics; "
-                "some job boards block automated requests or change their page structure."
+                "No jobs matched your current filters or sources. Check source diagnostics or relax filters."
             )
         if not _BS4_AVAILABLE:
             response["warning"] = (
-                "beautifulsoup4 is not installed, so LinkedIn/Wuzzuf/Indeed scraping is "
-                "disabled. Run: pip install -r requirements.txt, then restart the backend."
+                "beautifulsoup4 is not installed, so HTML job-board scraping is disabled."
             )
         return response
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Job sources could not be reached: {exc}")
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Live job sources could not be reached right now. Please try again shortly.",
+        )

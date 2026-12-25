@@ -1,77 +1,183 @@
 # CareerLens AI
 
-CareerLens AI is an AI-powered career intelligence platform designed to turn a CV into an actionable career profile.
+**Evidence-Based Career Intelligence, ATS Auditing, CV-Specific Job Matching & AI Interview Platform**
 
-## Core product flow
+CareerLens AI transforms a candidate's CV into a structured engineering profile, benchmarks readiness across AI & ML roles, audits ATS quality, discovers and ranks live opportunities against real skills and experience, and runs personalized mock interviews—built on a secured two-tier **FastAPI + Flask** backend and a responsive **HTML5 / CSS3 / Vanilla JS** frontend.
 
-```text
-CV Upload
-   ↓
-CV Parsing
-   ↓
-Structured Candidate Profile
-   ↓
-Target Position
-   ↓
-Career Evaluation
-   ↓
-Skill Gap Analysis
-   ↓
-Job Discovery
-   ↓
-Candidate-specific Job Matching
-   ↓
-Career Assistant
+---
+
+## Key Capabilities
+
+- **Private Authenticated Workspace**: Signed-in users receive a private career vault storing uploaded CV files (`PDF`, `DOCX`, and pasted text), full evaluation snapshots, ATS audits, custom version labels/notes, saved job trackers, and interview histories.
+- **Hardened CV Parsing & ATS Audit**: Magic-byte validation (`%PDF-`, DOCX archive verification), zip-bomb decompression limits, experience timeline merging, isolated Projects section extraction, and a 5-dimension ATS Readiness Score (`0–100`, Grade `A–D`).
+- **Weighted Role Evaluation & Multi-Role Matrix**: Evaluates candidates across 5 core tracks (*AI Engineer*, *ML Engineer*, *NLP Engineer*, *Computer Vision Engineer*, *Generative AI Engineer*), surfaces best-fit roles, ranks weighted skill gaps, and generates a tailored **4-Week Execution Sprint**.
+- **Live CV-Specific Job Matching**: Aggregates opportunities from LinkedIn, Wuzzuf, Indeed, Arbeitnow, and Remote OK with strict title-role gating, 5-minute TTL caching, SSRF-protected enrichment, and granular CV-to-job match scoring.
+- **Interview Lab & Career Copilot**: Generates CV-grounded technical, project, skill-gap, and behavioral interview questions with timed answer evaluation and rubric scoring, plus a context-aware Career Copilot supporting Ollama/OpenAI with deterministic offline fallbacks.
+- **Premium Responsive Interface**: Pixel-assembly startup intro, **Obsidian Dark / Alabaster Light** theme switcher, toggleable **Glass UI Widgets** mode, SVG radial readiness gauges, and full desktop/tablet/mobile responsiveness.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart TB
+    Browser["Browser SPA (HTML5 / CSS3 / Vanilla JS)\nDark & Light Theme · Glass UI Toggle · Pixel Intro"]
+    Flask["Flask Web App & Secure BFF (Port 5000)\nAuth · CSRF · Strict CSP · Signed-In Workspace Gate"]
+    SQLite[("SQLite Database + Per-User Uploads\ndata/careerlens.db & data/uploads/user_<id>/")]
+    FastAPI["FastAPI Core Intelligence API (Port 8000)\nTiming-Safe X-API-Key · Rate Limiting · Pydantic v2"]
+    Engine["Core Domain Engine (src/)\nCV Parser · ATS Auditor · Scorer · Job Matcher · Interview & Copilot"]
+
+    Browser <-->|"Same-Origin HTTP + CSRF + HttpOnly Cookie"| Flask
+    Flask <-->|"Parameterized SQL + Owner-Scoped Files"| SQLite
+    Flask <-->|"Server-to-Server HTTP + X-API-Key"| FastAPI
+    FastAPI --> Engine
 ```
 
-## Candidate-specific job matching
+---
 
-Jobs are **not** matched simply because they have the same title as the target position.
+## Security Architecture
 
-The matching engine compares each job with the CV profile and considers:
-- Extracted skills
-- Required job skills
-- Candidate experience
-- Required experience
-- Matched vs missing capabilities
+| Layer | Implemented Controls |
+|---|---|
+| **Authentication & Sessions** | Werkzeug password hashing, password strength enforcement, brute-force rate limiting, `HttpOnly` + `SameSite=Lax` cookies (`Secure` + HSTS in production), and strict `401` enforcement on all workspace & CV routes. |
+| **CSRF & Clickjacking** | Per-session cryptographic CSRF tokens validated via timing-safe `hmac.compare_digest` on every mutating request and rotated on login/registration; `X-Frame-Options: DENY` and `frame-ancestors 'none'`. |
+| **XSS & CSP** | Strict Content-Security-Policy (`script-src 'self'`, zero `unsafe-inline`), XSS-safe DOM rendering via `textContent`, and `http(s)`-only URL validation on saved jobs. |
+| **Access Control (IDOR)** | Every saved CV, uploaded file download, saved job, and interview query is strictly scoped to `user:<id>` with resolved path-containment checks (`Path.is_relative_to`). |
+| **Upload & SSRF Hardening** | 5 MB size cap, `.pdf`/`.docx` allowlist, magic-byte inspection, DOCX zip-bomb limits, filename traversal stripping, and DNS/IP SSRF blocking on job enrichment (`localhost`, RFC1918, link-local/metadata IPs). |
+| **Service Boundary** | Timing-safe `X-API-Key` protects FastAPI routes from direct unauthenticated access; internal keys are never exposed to browser JavaScript. |
 
-A final match score is calculated for each opportunity.
+---
 
-## Current implementation
+## API Overview
 
-- FastAPI backend
-- Streamlit frontend
-- PDF/DOCX parsing
-- Structured CV extraction
-- Position-specific evaluation
-- Junior / Mid-Level / Senior classification
-- Skill-gap analysis
-- Candidate-specific job matching engine
-- LangGraph workflow foundation
-- Responsive dark professional UI
-- CSS animations and glass-style panels
+### FastAPI Core Intelligence API (`http://127.0.0.1:8000`)
+- `GET /api/v1/health` — Service health & auth enforcement status
+- `GET /api/v1/positions` — Target role catalog and skill counts
+- `POST /api/v1/cv/parse` & `POST /api/v1/cv/parse-text` — Hardened CV parsing & ATS quality audit
+- `POST /api/v1/evaluation/analyze` & `POST /api/v1/evaluation/compare-roles` — Role evaluation, skill gaps, 4-week sprint, and multi-role fit matrix
+- `POST /api/v1/jobs/match` — Live job discovery, enrichment, filtering, and CV-specific ranking
+- `POST /api/v1/assistant/interview-questions`, `/interview-evaluate`, `/chat` — Mock interview engine & Career Copilot
 
-## Roadmap
+### Flask Web App & BFF (`http://127.0.0.1:5000`)
+- `GET /` — Responsive HTML5/CSS3/JS application shell
+- `GET /auth/me`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/preferences` — Authentication & UI preferences
+- `POST /api/analyze-cv`, `POST /api/re-evaluate`, `POST /api/jobs/match`, `POST /api/interview/*`, `POST /api/copilot/chat` — Signed-in-only orchestrated intelligence routes
+- `GET/PATCH/DELETE /api/workspace/saved-cvs*` & `GET /api/workspace/saved-cvs/<id>/file` — Private CV vault, full results snapshots, and uploaded file downloads
+- `GET/POST/DELETE /api/workspace/saved-jobs*` & `GET/DELETE /api/workspace/history*` — Application tracker and session history
 
-### Phase 2
-- LLM-based CV extraction with structured output
-- LangChain prompt architecture
-- Full LangGraph multi-agent workflow
-- RAG knowledge base for role requirements
+---
 
-### Phase 3
-- Job-source connectors
-- Job normalization and deduplication
-- Candidate-specific live job ranking
-- Job market skill analytics
+## Project Structure
 
-### Phase 4
-- PostgreSQL
-- Persistent profiles and chat sessions
-- Career assistant memory
-- Advanced dashboard
+```text
+CareerLens/
+├── api/                         # FastAPI Core Intelligence API (Port 8000)
+│   ├── config.py                # Environment & security configuration
+│   ├── main.py                  # FastAPI app factory, CORS, error handlers
+│   ├── schemas.py               # Strict Pydantic v2 request/response models
+│   ├── security.py              # API key auth, rate limiter, headers, sanitizer
+│   └── routes/                  # cv.py, evaluation.py, jobs.py, assistant.py
+├── frontend/                    # Flask BFF & Web Application (Port 5000)
+│   ├── app.py                   # Auth, CSRF, CSP, workspace routes, FastAPI proxy
+│   ├── db.py                    # Parameterized SQLite repository
+│   ├── templates/index.html     # Semantic HTML5 SPA shell
+│   └── static/                  # css/styles.css, js/app.js, img/developers/
+├── src/                         # Core Career Intelligence Domain Logic
+│   ├── cv/                      # parser.py, extractor.py, quality.py
+│   ├── evaluation/              # positions.py, scorer.py
+│   ├── matching/                # jobs.py, matcher.py
+│   └── assistant/               # llm.py, context.py, interview.py, chat.py
+├── tests/                       # 41 automated unit, API, BFF & security tests
+├── run.py                       # Unified dual-server launcher (FastAPI + Flask)
+├── run.bat                      # Windows quick-start launcher
+├── requirements.txt             # Python dependencies
+├── .env.example                 # Configuration template
+└── DEVELOPERS.md                # Full engineering team showcase & ownership
+```
 
-### Phase 5
-- Docker / Docker Compose
-- Production configuration
-- Tests, observability, security, deployment
+---
+
+## Quick Start
+
+1. **Install dependencies**
+   ```bash
+   pip install -r requirements.txt
+   ```
+2. **Configure environment (optional for local dev)**
+   ```bash
+   copy .env.example .env
+   ```
+   *(In local development, `run.py` automatically generates and persists stable local keys in `data/.dev_secrets.json` if `.env` is not present.)*
+3. **Start both servers**
+   ```bash
+   python run.py
+   ```
+   Or on Windows, double-click `run.bat`.
+4. **Open the application**
+   - Web Application (Flask BFF): **http://127.0.0.1:5000**
+   - Core API Docs (FastAPI, dev mode): **http://127.0.0.1:8000/docs**
+5. **Run the automated test suite**
+   ```bash
+   python -m pytest -v
+   ```
+
+---
+
+## Engineering Team
+
+CareerLens AI is built by an 8-member engineering team. See [DEVELOPERS.md](DEVELOPERS.md) for detailed module ownership and deliverables.
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="frontend/static/img/developers/placeholder.jpg" width="140" alt="Member 1 – Frontend & UI" /><br />
+      <strong>Member 1</strong><br />
+      <sub>Frontend &amp; UI</sub><br />
+      <code>Frontend</code>
+    </td>
+    <td align="center" width="25%">
+      <img src="frontend/static/img/developers/placeholder.jpg" width="140" alt="Member 2 – CV Processing & Extraction" /><br />
+      <strong>Member 2</strong><br />
+      <sub>CV Processing &amp; Extraction</sub><br />
+      <code>NLP / Parsing</code>
+    </td>
+    <td align="center" width="25%">
+      <img src="frontend/static/img/developers/placeholder.jpg" width="140" alt="Member 3 – Career Evaluation & Skill Gap Analysis" /><br />
+      <strong>Member 3</strong><br />
+      <sub>Career Evaluation &amp; Skill Gaps</sub><br />
+      <code>Evaluation</code>
+    </td>
+    <td align="center" width="25%">
+      <img src="frontend/static/img/developers/placeholder.jpg" width="140" alt="Member 4 – Job Discovery & Web Scraping" /><br />
+      <strong>Member 4</strong><br />
+      <sub>Job Discovery &amp; Web Scraping</sub><br />
+      <code>Data Collection</code>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="frontend/static/img/developers/placeholder.jpg" width="140" alt="Member 5 – Job Matching & Ranking" /><br />
+      <strong>Member 5</strong><br />
+      <sub>Job Matching &amp; Ranking</sub><br />
+      <code>Matching Engine</code>
+    </td>
+    <td align="center" width="25%">
+      <img src="frontend/static/img/developers/placeholder.jpg" width="140" alt="Member 6 – AI Interview System" /><br />
+      <strong>Member 6</strong><br />
+      <sub>AI Interview System</sub><br />
+      <code>AI Assistant</code>
+    </td>
+    <td align="center" width="25%">
+      <img src="frontend/static/img/developers/placeholder.jpg" width="140" alt="Member 7 – LLM Integration & Context Management" /><br />
+      <strong>Member 7</strong><br />
+      <sub>LLM Integration &amp; Context</sub><br />
+      <code>LLM / GenAI</code>
+    </td>
+    <td align="center" width="25%">
+      <img src="frontend/static/img/developers/placeholder.jpg" width="140" alt="Member 8 – Backend Architecture & Integration" /><br />
+      <strong>Member 8</strong><br />
+      <sub>Backend Architecture &amp; Integration</sub><br />
+      <code>Backend</code>
+    </td>
+  </tr>
+</table>

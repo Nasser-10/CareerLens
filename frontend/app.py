@@ -1,325 +1,893 @@
-import hashlib
-import html
+from __future__ import annotations
+
+from collections import defaultdict, deque
+import hmac
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import threading
+import time
+from typing import Any
+from urllib.parse import urlparse
+import uuid
+
+from dotenv import load_dotenv
+from flask import Flask, jsonify, render_template, request, send_file, session
 import requests
-import streamlit as st
+from werkzeug.security import check_password_hash, generate_password_hash
 
-st.set_page_config(page_title="CareerLens AI", layout="wide", initial_sidebar_state="collapsed")
+from frontend.db import Database
 
-API_URL = "http://127.0.0.1:8000"
-POSITIONS = ["AI Engineer", "ML Engineer", "NLP Engineer", "Computer Vision Engineer", "Generative AI Engineer"]
+load_dotenv()
 
-DEFAULTS = {
-    "profile": None, "evaluation": None, "jobs": [], "jobs_warning": None, "jobs_diagnostics": None,
-    "uploaded_name": None, "file_signature": None, "analyzed_signature": None,
-    "analyzed_position": None, "interview_questions": [], "interview_index": 0,
-    "interview_results": [], "interview_answer": "", "interview_generation_warning": None,
-}
-for key, default in DEFAULTS.items():
-    if key not in st.session_state:
-        st.session_state[key] = default
-
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-:root{--bg:#070b14;--panel:#0d1422;--line:rgba(148,163,184,.14);--text:#f5f7fb;--muted:#8e9bb0;--accent:#6ea8ff;--green:#43d17a}
-*{font-family:'Inter',sans-serif}.stApp{background:radial-gradient(circle at 10% 0%,rgba(91,140,255,.12),transparent 28%),radial-gradient(circle at 92% 8%,rgba(139,124,255,.10),transparent 25%),var(--bg);color:var(--text)}
-.block-container{max-width:1450px;padding:1.5rem 2.5rem 3rem}[data-testid="stSidebar"]{display:none}header[data-testid="stHeader"]{background:transparent}
-.topbar{display:flex;align-items:center;justify-content:space-between;padding:.3rem 0 1.25rem;border-bottom:1px solid var(--line);margin-bottom:1.4rem}.logo{font-size:1.35rem;font-weight:800;letter-spacing:-.045em}.logo span{color:var(--accent)}
-.status{display:inline-flex;align-items:center;gap:.45rem;color:#aeb9c9;font-size:.76rem;border:1px solid var(--line);background:rgba(13,20,34,.75);padding:.42rem .7rem;border-radius:999px}.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 12px rgba(67,209,122,.7)}
-.hero{padding:2.35rem 2.5rem;border:1px solid var(--line);border-radius:24px;background:linear-gradient(135deg,rgba(17,29,49,.96),rgba(10,17,29,.92));box-shadow:0 24px 80px rgba(0,0,0,.22);margin-bottom:1.35rem;animation:fadeUp .45s ease}.eyebrow{color:#82b5ff;font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;margin-bottom:.65rem}.hero h1{margin:0 0 .7rem;font-size:clamp(2rem,4vw,3.4rem);line-height:1.02;letter-spacing:-.06em}.hero p{margin:0;max-width:820px;color:#a6b4c7;line-height:1.7;font-size:.98rem}
-.upload-card{border:1px solid rgba(110,168,255,.22);border-radius:20px;padding:1.15rem 1.25rem;background:linear-gradient(135deg,rgba(20,36,59,.82),rgba(12,22,37,.78));margin-bottom:1.25rem}.upload-title{font-size:1rem;font-weight:750;margin-bottom:.2rem}.upload-sub{color:var(--muted);font-size:.78rem;margin-bottom:.8rem}
-.section-title{font-size:1.2rem;font-weight:750;letter-spacing:-.03em;margin:1.5rem 0 .75rem}.card{padding:1.2rem 1.3rem;border:1px solid var(--line);border-radius:18px;background:rgba(13,20,34,.82);box-shadow:0 14px 50px rgba(0,0,0,.12);animation:fadeUp .3s ease}.metric-label{color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.09em;font-weight:800}.metric-value{font-size:1.8rem;font-weight:800;margin-top:.35rem;letter-spacing:-.045em}.pill{display:inline-block;padding:.36rem .66rem;border-radius:999px;background:rgba(110,168,255,.09);border:1px solid rgba(110,168,255,.18);color:#b8d5ff;font-size:.74rem;font-weight:600;margin:.16rem}.gap{padding:.9rem 1rem;border:1px solid var(--line);border-radius:13px;margin-bottom:.55rem;background:rgba(8,15,26,.6)}.badge{display:inline-block;padding:.25rem .55rem;border-radius:999px;font-size:.68rem;font-weight:700;background:rgba(67,209,122,.1);color:#75e69c;border:1px solid rgba(67,209,122,.18)}
-.badge.critical{background:rgba(255,92,92,.10);color:#ff9b9b;border-color:rgba(255,92,92,.20)}.badge.high{background:rgba(255,180,80,.10);color:#ffc47a;border-color:rgba(255,180,80,.20)}.job{padding:1.1rem 1.2rem;border:1px solid var(--line);border-radius:16px;background:rgba(13,20,34,.82);margin-bottom:.75rem;animation:fadeUp .25s ease}.job h3{margin:0 0 .35rem;font-size:1rem}.job-meta{color:var(--muted);font-size:.76rem;margin-bottom:.55rem}.score{font-size:1.35rem;font-weight:800;color:#82b5ff}.job-desc{color:#a6b4c7;font-size:.78rem;line-height:1.55}.source{font-size:.66rem;color:#77859a;border:1px solid var(--line);padding:.2rem .45rem;border-radius:999px}
-.interview-card{padding:1.5rem;border:1px solid rgba(110,168,255,.2);border-radius:20px;background:linear-gradient(145deg,rgba(16,28,47,.95),rgba(10,16,28,.9));animation:fadeUp .3s ease}.question-number{color:#82b5ff;font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.1em}.question{font-size:1.2rem;font-weight:700;line-height:1.55;margin:.55rem 0 1.2rem}.result{padding:1rem;border:1px solid var(--line);border-radius:14px;background:rgba(8,15,26,.7);margin-top:.75rem}.result-score{font-size:1.6rem;font-weight:800;color:#82b5ff}
-button[data-baseweb="tab"]{background:transparent!important;border-radius:10px 10px 0 0!important;color:#8290a5!important;font-weight:700!important;font-size:.84rem!important;padding:.75rem 1rem!important}button[data-baseweb="tab"][aria-selected="true"]{color:#f5f7fb!important}div[data-baseweb="tab-highlight"]{background:#6ea8ff!important;height:2px!important}div[data-baseweb="tab-border"]{background:var(--line)!important}.stButton>button{border-radius:12px;border:1px solid rgba(110,168,255,.28);background:linear-gradient(135deg,#397fd7,#665bd7);color:white;font-weight:750;min-height:44px;transition:.2s ease}.stButton>button:hover{transform:translateY(-1px);box-shadow:0 10px 28px rgba(61,111,213,.25)}[data-testid="stFileUploader"]{border:1px dashed rgba(110,168,255,.32);border-radius:15px;background:rgba(7,15,27,.42);padding:.3rem}div[data-baseweb="select"]>div,div[data-baseweb="input"]>div{background:rgba(8,16,28,.8);border-color:var(--line);border-radius:12px}.footer{color:#59677b;text-align:center;font-size:.7rem;margin-top:3rem}@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-</style>""", unsafe_allow_html=True)
+EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
+SAFE_FILE_RE = re.compile(r"[^A-Za-z0-9._\-]+")
+ALLOWED_JOB_STATUSES = {"Saved", "Applied", "Interviewing", "Offer"}
+ALLOWED_THEMES = {"dark", "light"}
 
 
-def metric_card(label, value):
-    return f'<div class="card"><div class="metric-label">{html.escape(str(label))}</div><div class="metric-value">{html.escape(str(value))}</div></div>'
+def _sanitize_disk_filename(filename: str) -> str:
+    base = Path(filename or "cv.pdf").name
+    cleaned = SAFE_FILE_RE.sub("_", base).strip("._")
+    return (cleaned or "cv_document")[:100]
 
 
-def skill_pills(skills):
-    return " ".join(f'<span class="pill">{html.escape(skill)}</span>' for skill in skills) if skills else '<span style="color:#8e9bb0">No detected skills yet.</span>'
-
-
-def reset_for_new_cv(signature):
-    if signature != st.session_state.file_signature:
-        st.session_state.file_signature = signature
-        st.session_state.analyzed_signature = None
-        st.session_state.analyzed_position = None
-        st.session_state.profile = None
-        st.session_state.evaluation = None
-        st.session_state.jobs = []
-        st.session_state.jobs_warning = None
-        st.session_state.jobs_diagnostics = None
-        st.session_state.uploaded_name = None
-        st.session_state.interview_questions = []
-        st.session_state.interview_index = 0
-        st.session_state.interview_results = []
-        st.session_state.interview_answer = ""
-
-
-def _local_interview_fallback(profile, evaluation, num_questions=8):
-    """UI-side safety net: never leave Interview Prep empty if the API is unavailable."""
-    projects = [str(x).strip() for x in (profile.get("projects", []) or []) if str(x).strip()]
-    skills = [str(x).strip() for x in (profile.get("skills", []) or []) if str(x).strip()]
-    gaps = []
-    for item in (evaluation.get("skill_gaps", []) or []):
-        gaps.append(str(item.get("skill") if isinstance(item, dict) else item).strip())
-    questions = []
-    for project in projects:
-        questions.append({"question": f"Walk me through your project '{project}'. What problem did it solve, what was your contribution, and what technical challenge did you face?", "focus": f"CV project: {project}"})
-    for skill in skills:
-        if len(questions) >= num_questions:
-            break
-        questions.append({"question": f"You list {skill} on your CV. How did you use it in practice, and what trade-off or limitation did you encounter?", "focus": f"CV skill: {skill}"})
-    for gap in gaps:
-        if len(questions) >= num_questions:
-            break
-        questions.append({"question": f"The target role expects {gap}. How would you apply it in a real project, and what would you learn first?", "focus": f"Skill gap: {gap}"})
-    if not questions:
-        position_name = evaluation.get("target_position", "the target role")
-        questions.append({"question": f"Walk me through your strongest evidence that you are ready for a {position_name} role, using your actual CV.", "focus": "CV evidence"})
-    return questions[:num_questions]
-
-
-def analyze_cv(uploaded_file, position):
-    signature = hashlib.sha256(uploaded_file.getvalue()).hexdigest()
-    if signature == st.session_state.analyzed_signature and position == st.session_state.analyzed_position:
-        return
-    files = {"file": (uploaded_file.name, uploaded_file.getvalue(), uploaded_file.type)}
-    response = requests.post(f"{API_URL}/api/v1/cv/parse", files=files, timeout=60)
-    response.raise_for_status()
-    profile = response.json()["profile"]
-    evaluation = requests.post(f"{API_URL}/api/v1/evaluation/analyze", json={"profile": profile, "target_position": position}, timeout=60)
-    evaluation.raise_for_status()
-    st.session_state.profile = profile
-    st.session_state.evaluation = evaluation.json()
-    st.session_state.uploaded_name = uploaded_file.name
-    st.session_state.file_signature = signature
-    st.session_state.analyzed_signature = signature
-    st.session_state.analyzed_position = position
-    # Generate a fresh interview immediately for this exact CV + target role.
-    # The API receives the structured profile (including the Projects section),
-    # so a different CV produces a different interview.
+def _load_or_create_dev_secret(project_root: Path) -> str:
+    secrets_file = project_root / "data" / ".dev_secrets.json"
+    secrets_file.parent.mkdir(parents=True, exist_ok=True)
+    if secrets_file.exists():
+        try:
+            data = json.loads(secrets_file.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("FLASK_SECRET_KEY"):
+                return str(data["FLASK_SECRET_KEY"])
+        except (OSError, ValueError):
+            pass
+    key = secrets.token_hex(32)
     try:
-        interview_response = requests.post(
-            f"{API_URL}/api/v1/assistant/interview-questions",
-            json={"profile": profile, "evaluation": st.session_state.evaluation, "num_questions": 8},
-            timeout=90,
+        existing = {}
+        if secrets_file.exists():
+            existing = json.loads(secrets_file.read_text(encoding="utf-8"))
+        if not isinstance(existing, dict):
+            existing = {}
+        existing["FLASK_SECRET_KEY"] = key
+        secrets_file.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+    except (OSError, ValueError):
+        pass
+    return key
+
+
+class SimpleRateLimiter:
+    """Thread-safe sliding-window rate limiter for Flask BFF endpoints."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+
+    def allow(self, key: str, limit: int, window_seconds: int = 60) -> tuple[bool, int]:
+        now = time.monotonic()
+        cutoff = now - window_seconds
+        with self._lock:
+            q = self._hits[key]
+            while q and q[0] <= cutoff:
+                q.popleft()
+            if len(q) >= limit:
+                retry = max(1, int(window_seconds - (now - q[0])))
+                return False, retry
+            q.append(now)
+            return True, 0
+
+
+class UpstreamAPIClient:
+    """HTTP client that attaches the internal service key when calling FastAPI."""
+
+    def __init__(self, base_url: str, internal_api_key: str = "") -> None:
+        self.base_url = base_url.rstrip("/")
+        self.internal_api_key = internal_api_key.strip()
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Accept": "application/json"}
+        if self.internal_api_key:
+            headers["X-API-Key"] = self.internal_api_key
+        return headers
+
+    def get(self, path: str, timeout: int = 15) -> tuple[int, dict[str, Any]]:
+        resp = requests.get(f"{self.base_url}{path}", headers=self._headers(), timeout=timeout)
+        return resp.status_code, _safe_json(resp)
+
+    def post_json(self, path: str, payload: dict[str, Any], timeout: int = 90) -> tuple[int, dict[str, Any]]:
+        resp = requests.post(
+            f"{self.base_url}{path}",
+            json=payload,
+            headers=self._headers(),
+            timeout=timeout,
         )
-        interview_response.raise_for_status()
-        st.session_state.interview_questions = interview_response.json().get("questions", [])
-    except requests.RequestException as exc:
-        # Keep Interview Prep usable even if the backend/LLM is temporarily unavailable.
-        st.session_state.interview_questions = _local_interview_fallback(
-            profile, st.session_state.evaluation, 8
+        return resp.status_code, _safe_json(resp)
+
+    def post_file(
+        self, path: str, filename: str, content: bytes, content_type: str, timeout: int = 60
+    ) -> tuple[int, dict[str, Any]]:
+        files = {"file": (filename, content, content_type or "application/octet-stream")}
+        resp = requests.post(
+            f"{self.base_url}{path}",
+            files=files,
+            headers=self._headers(),
+            timeout=timeout,
         )
-        st.session_state.interview_generation_warning = str(exc)
-    else:
-        st.session_state.interview_generation_warning = None
-    st.session_state.interview_index = 0
-    st.session_state.interview_results = []
-    st.session_state.interview_answer = ""
+        return resp.status_code, _safe_json(resp)
+
+
+def _safe_json(resp: requests.Response) -> dict[str, Any]:
     try:
-        jobs_response = requests.post(f"{API_URL}/api/v1/jobs/match", json={"profile": profile, "target_position": position, "limit": 12}, timeout=90)
-        jobs_response.raise_for_status()
-        payload = jobs_response.json()
-        st.session_state.jobs = payload.get("jobs", [])
-        st.session_state.jobs_warning = payload.get("warning")
-        st.session_state.jobs_diagnostics = payload.get("diagnostics")
-    except requests.RequestException:
-        st.session_state.jobs = []
-        st.session_state.jobs_warning = "Live job sources could not be reached right now."
+        data = resp.json()
+        return data if isinstance(data, dict) else {"data": data}
+    except ValueError:
+        return {"detail": resp.text[:300] or f"Upstream returned HTTP {resp.status_code}"}
 
 
-st.markdown('<div class="topbar"><div class="logo">CareerLens <span>AI</span></div><div class="status"><span class="dot"></span> Live career intelligence</div></div>', unsafe_allow_html=True)
-st.markdown('<div class="hero"><div class="eyebrow">AI-powered career intelligence</div><h1>Understand your CV.<br>Build your next career move.</h1><p>Upload a CV, choose a target role, measure your readiness from real experience and skills, and rank live opportunities against your actual profile.</p></div>', unsafe_allow_html=True)
-st.markdown('<div class="upload-card"><div class="upload-title">Upload your CV</div><div class="upload-sub">PDF or DOCX. A new CV always creates a fresh candidate profile and fresh job matching.</div></div>', unsafe_allow_html=True)
+def _is_valid_http_url(url: str) -> bool:
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
 
-u1, u2, u3 = st.columns([1.55, .85, .65], vertical_alignment="bottom")
-with u1:
-    uploaded = st.file_uploader("CV file", type=["pdf", "docx"], label_visibility="collapsed", key="cv_uploader")
-with u2:
-    position = st.selectbox("Target position", POSITIONS, key="target_position")
-with u3:
-    reanalyze = st.button("Re-analyze", type="primary", use_container_width=True)
 
-if uploaded:
-    signature = hashlib.sha256(uploaded.getvalue()).hexdigest()
-    reset_for_new_cv(signature)
-
-    # Automatic first analysis: uploading a new CV immediately creates the
-    # candidate profile, evaluation, job matches, and a CV-specific interview.
-    # No second action is required from the user.
-    needs_analysis = (
-        st.session_state.analyzed_signature != signature
-        or st.session_state.analyzed_position != position
+def create_app(
+    config_override: dict[str, Any] | None = None,
+    api_client: Any | None = None,
+) -> Flask:
+    base_dir = Path(__file__).resolve().parent
+    project_root = base_dir.parent
+    app = Flask(
+        __name__,
+        template_folder=str(base_dir / "templates"),
+        static_folder=str(base_dir / "static"),
     )
-    if needs_analysis or reanalyze:
-        with st.spinner("Reading your CV and building your personalized career profile and interview..."):
+
+    app_env = os.getenv("APP_ENV", "development").strip().lower()
+    is_prod = app_env == "production"
+    secret_key = os.getenv("FLASK_SECRET_KEY", "").strip()
+    if not secret_key:
+        if is_prod:
+            raise RuntimeError("FLASK_SECRET_KEY must be set in production.")
+        secret_key = _load_or_create_dev_secret(project_root)
+
+    default_db = project_root / "data" / "careerlens.db"
+    default_uploads = project_root / "data" / "uploads"
+
+    app.config.update(
+        SECRET_KEY=secret_key,
+        APP_ENV=app_env,
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=is_prod,
+        SEND_FILE_MAX_AGE_DEFAULT=3600 if is_prod else 0,
+        MAX_CONTENT_LENGTH=5 * 1024 * 1024 + 65_536,  # ~5 MB + multipart overhead
+        FASTAPI_URL=os.getenv("FASTAPI_URL", "http://127.0.0.1:8000"),
+        INTERNAL_API_KEY=os.getenv("INTERNAL_API_KEY", ""),
+        DATABASE_PATH=os.getenv("DATABASE_PATH", str(default_db)),
+        UPLOADS_DIR=os.getenv("UPLOADS_DIR", str(default_uploads)),
+    )
+    if config_override:
+        app.config.update(config_override)
+
+    uploads_root = Path(app.config["UPLOADS_DIR"]).resolve()
+    uploads_root.mkdir(parents=True, exist_ok=True)
+
+    db = Database(app.config["DATABASE_PATH"])
+    limiter = SimpleRateLimiter()
+    upstream = api_client or UpstreamAPIClient(
+        base_url=app.config["FASTAPI_URL"],
+        internal_api_key=app.config["INTERNAL_API_KEY"],
+    )
+
+    def _asset_version() -> str:
+        try:
+            css_m = int((base_dir / "static" / "css" / "styles.css").stat().st_mtime)
+            js_m = int((base_dir / "static" / "js" / "app.js").stat().st_mtime)
+            return str(max(css_m, js_m))
+        except OSError:
+            return "1"
+
+    def _ensure_session_tokens() -> None:
+        if "csrf_token" not in session:
+            session["csrf_token"] = secrets.token_urlsafe(32)
+
+    def _require_logged_in_user() -> tuple[int | None, str | None, Any]:
+        user_id = session.get("user_id")
+        if not user_id:
+            return (
+                None,
+                None,
+                (jsonify({"detail": "Please sign in to access your workspace and uploaded files."}), 401),
+            )
+        user = db.get_user_by_id(int(user_id))
+        if not user:
+            session.pop("user_id", None)
+            return (
+                None,
+                None,
+                (jsonify({"detail": "Your session expired. Please sign in again."}), 401),
+            )
+        return int(user["id"]), f"user:{int(user['id'])}", None
+
+    def _save_user_uploaded_file(user_id: int, filename: str, content: bytes) -> str:
+        user_dir = (uploads_root / f"user_{user_id}").resolve()
+        if not user_dir.is_relative_to(uploads_root):
+            raise ValueError("Invalid user upload directory.")
+        user_dir.mkdir(parents=True, exist_ok=True)
+        safe_name = _sanitize_disk_filename(filename)
+        dest = (user_dir / f"{uuid.uuid4().hex[:12]}_{safe_name}").resolve()
+        if not dest.is_relative_to(user_dir):
+            raise ValueError("Invalid upload file path.")
+        dest.write_bytes(content)
+        return str(dest.relative_to(uploads_root))
+
+    def _remove_stored_file(rel_path: str | None) -> None:
+        if not rel_path:
+            return
+        try:
+            target = (uploads_root / rel_path).resolve()
+            if target.is_relative_to(uploads_root) and target.is_file():
+                target.unlink()
+        except OSError:
+            pass
+
+    def _client_ip() -> str:
+        return request.remote_addr or "unknown"
+
+    def _check_rate(bucket: str, limit: int) -> tuple[bool, Any]:
+        ok, retry_after = limiter.allow(f"{bucket}:{_client_ip()}", limit=limit, window_seconds=60)
+        if not ok:
+            resp = jsonify({"detail": "Too many requests. Please wait before retrying."})
+            resp.status_code = 429
+            resp.headers["Retry-After"] = str(retry_after)
+            return False, resp
+        return True, None
+
+    @app.before_request
+    def csrf_and_session_guard():
+        _ensure_session_tokens()
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            if request.path.startswith("/api/") or request.path.startswith("/auth/"):
+                expected = str(session.get("csrf_token") or "")
+                provided = str(request.headers.get("X-CSRF-Token") or "")
+                if not expected or not provided or not hmac.compare_digest(expected, provided):
+                    return jsonify({"detail": "CSRF validation failed. Please retry."}), 403
+        return None
+
+    @app.after_request
+    def apply_security_headers(response):
+        csp = (
+            "default-src 'self'; "
+            "script-src 'self'; "
+            "style-src 'self' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; "
+            "img-src 'self' data:; "
+            "connect-src 'self'; "
+            "object-src 'none'; "
+            "frame-ancestors 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'"
+        )
+        response.headers["Content-Security-Policy"] = csp
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if request.path.startswith(("/api/", "/auth/")):
+            response.headers["Cache-Control"] = "no-store"
+        elif not is_prod and request.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        if app.config.get("SESSION_COOKIE_SECURE"):
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        return response
+
+    @app.errorhandler(413)
+    def payload_too_large(_err):
+        return jsonify({"detail": "Uploaded file exceeds the 5 MB maximum size limit."}), 413
+
+    # ------------------------------------------------------------------
+    # Frontend SPA Shell
+    # ------------------------------------------------------------------
+    @app.get("/")
+    def index():
+        _ensure_session_tokens()
+        user = db.get_user_by_id(int(session["user_id"])) if session.get("user_id") else None
+        theme = user["theme_pref"] if user else session.get("theme_pref", "dark")
+        glass = bool(user["glass_pref"]) if user else bool(session.get("glass_pref", False))
+        return render_template(
+            "index.html",
+            csrf_token=session["csrf_token"],
+            initial_theme=theme,
+            initial_glass="on" if glass else "off",
+            asset_v=_asset_version(),
+        )
+
+    # ------------------------------------------------------------------
+    # Authentication & Preferences
+    # ------------------------------------------------------------------
+    @app.get("/auth/me")
+    def auth_me():
+        _ensure_session_tokens()
+        user = db.get_user_by_id(int(session["user_id"])) if session.get("user_id") else None
+        if user:
+            return jsonify({
+                "authenticated": True,
+                "user": {
+                    "id": user["id"],
+                    "email": user["email"],
+                    "full_name": user["full_name"],
+                },
+                "preferences": {
+                    "theme": user["theme_pref"],
+                    "glass": bool(user["glass_pref"]),
+                },
+                "csrf_token": session["csrf_token"],
+            })
+        return jsonify({
+            "authenticated": False,
+            "user": None,
+            "preferences": {
+                "theme": session.get("theme_pref", "dark"),
+                "glass": bool(session.get("glass_pref", False)),
+            },
+            "csrf_token": session["csrf_token"],
+        })
+
+    @app.post("/auth/register")
+    def auth_register():
+        allowed, resp = _check_rate("auth_register", limit=15)
+        if not allowed:
+            return resp
+
+        data = request.get_json(silent=True) or {}
+        email = str(data.get("email") or "").strip().lower()
+        full_name = str(data.get("full_name") or "").strip()
+        password = str(data.get("password") or "")
+
+        if not EMAIL_RE.match(email):
+            return jsonify({"detail": "Please enter a valid email address."}), 400
+        if len(full_name) < 2 or len(full_name) > 80:
+            return jsonify({"detail": "Full name must be between 2 and 80 characters."}), 400
+        if len(password) < 8 or not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
+            return jsonify({
+                "detail": "Password must be at least 8 characters and include both letters and numbers."
+            }), 400
+        if db.get_user_by_email(email):
+            return jsonify({"detail": "An account with this email already exists. Try signing in instead."}), 409
+
+        pw_hash = generate_password_hash(password)
+        user = db.create_user(email=email, full_name=full_name, password_hash=pw_hash)
+
+        # Rotate CSRF token on authentication state change
+        session["user_id"] = user["id"]
+        session["csrf_token"] = secrets.token_urlsafe(32)
+        return jsonify({
+            "authenticated": True,
+            "user": {"id": user["id"], "email": user["email"], "full_name": user["full_name"]},
+            "preferences": {"theme": user["theme_pref"], "glass": bool(user["glass_pref"])},
+            "csrf_token": session["csrf_token"],
+        }), 201
+
+    @app.post("/auth/login")
+    def auth_login():
+        allowed, resp = _check_rate("auth_login", limit=15)
+        if not allowed:
+            return resp
+
+        data = request.get_json(silent=True) or {}
+        email = str(data.get("email") or "").strip().lower()
+        password = str(data.get("password") or "")
+        user_row = db.get_user_by_email(email)
+
+        if not user_row or not check_password_hash(user_row["password_hash"], password):
+            return jsonify({"detail": "Invalid email or password. Need an account? Switch to Create Account."}), 401
+
+        session["user_id"] = user_row["id"]
+        session["csrf_token"] = secrets.token_urlsafe(32)
+        return jsonify({
+            "authenticated": True,
+            "user": {
+                "id": user_row["id"],
+                "email": user_row["email"],
+                "full_name": user_row["full_name"],
+            },
+            "preferences": {
+                "theme": user_row["theme_pref"],
+                "glass": bool(user_row["glass_pref"]),
+            },
+            "csrf_token": session["csrf_token"],
+        })
+
+    @app.post("/auth/logout")
+    def auth_logout():
+        session.clear()
+        _ensure_session_tokens()
+        return jsonify({"authenticated": False, "csrf_token": session["csrf_token"]})
+
+    @app.post("/auth/preferences")
+    def auth_preferences():
+        data = request.get_json(silent=True) or {}
+        theme = str(data.get("theme") or "dark").lower()
+        glass = bool(data.get("glass", False))
+        if theme not in ALLOWED_THEMES:
+            return jsonify({"detail": "Invalid theme value."}), 400
+        session["theme_pref"] = theme
+        session["glass_pref"] = glass
+        if session.get("user_id"):
+            db.update_user_preferences(int(session["user_id"]), theme=theme, glass=glass)
+        return jsonify({"theme": theme, "glass": glass})
+
+    # ------------------------------------------------------------------
+    # Public System Endpoints
+    # ------------------------------------------------------------------
+    @app.get("/api/health")
+    def api_health():
+        try:
+            code, data = upstream.get("/api/v1/health", timeout=5)
+            return jsonify({
+                "status": "ok" if code == 200 else "degraded",
+                "flask_bff": "ok",
+                "fastapi": data if code == 200 else {"status": "error", "http_status": code},
+            }), 200
+        except requests.RequestException:
+            return jsonify({
+                "status": "degraded",
+                "flask_bff": "ok",
+                "fastapi": {"status": "unreachable"},
+            }), 200
+
+    @app.get("/api/positions")
+    def api_positions():
+        try:
+            code, data = upstream.get("/api/v1/positions", timeout=10)
+            return jsonify(data), code
+        except requests.RequestException:
+            return jsonify({"detail": "FastAPI backend is unreachable. Start both Flask and FastAPI services."}), 503
+
+    # ------------------------------------------------------------------
+    # Signed-In-Only Workspace Intelligence Endpoints
+    # ------------------------------------------------------------------
+    @app.post("/api/analyze-cv")
+    def api_analyze_cv():
+        user_id, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        allowed, resp = _check_rate("analyze_cv", limit=25)
+        if not allowed:
+            return resp
+
+        uploaded_bytes: bytes | None = None
+        uploaded_filename: str = "Pasted_CV.txt"
+        try:
+            if request.files and "file" in request.files:
+                uploaded = request.files["file"]
+                target_position = str(request.form.get("target_position") or "AI Engineer").strip()
+                uploaded_bytes = uploaded.read()
+                uploaded_filename = uploaded.filename or "cv.pdf"
+                code, parsed = upstream.post_file(
+                    "/api/v1/cv/parse",
+                    filename=uploaded_filename,
+                    content=uploaded_bytes,
+                    content_type=uploaded.mimetype or "application/octet-stream",
+                )
+            else:
+                body = request.get_json(silent=True) or {}
+                target_position = str(body.get("target_position") or "AI Engineer").strip()
+                text = str(body.get("text") or "").strip()
+                label = str(body.get("label") or "Pasted_CV.txt").strip()
+                uploaded_filename = label if "." in label else f"{label}.txt"
+                uploaded_bytes = text.encode("utf-8")
+                code, parsed = upstream.post_json(
+                    "/api/v1/cv/parse-text",
+                    {"text": text, "label": label},
+                )
+            if code != 200:
+                return jsonify(parsed), code
+
+            profile = parsed["profile"]
+            quality = parsed.get("quality", {})
+            filename = parsed.get("filename", uploaded_filename)
+
+            eval_code, evaluation = upstream.post_json(
+                "/api/v1/evaluation/analyze",
+                {"profile": profile, "target_position": target_position},
+            )
+            if eval_code != 200:
+                return jsonify(evaluation), eval_code
+
+            cmp_code, role_comparison = upstream.post_json(
+                "/api/v1/evaluation/compare-roles",
+                {"profile": profile},
+            )
+            if cmp_code != 200:
+                role_comparison = {"best_fit_position": target_position, "comparisons": []}
+
+            int_code, interview_data = upstream.post_json(
+                "/api/v1/assistant/interview-questions",
+                {"profile": profile, "evaluation": evaluation, "num_questions": 8},
+            )
+            questions = interview_data.get("questions", []) if int_code == 200 else []
+
+            stored_rel_path = ""
+            file_size = 0
+            if uploaded_bytes:
+                stored_rel_path = _save_user_uploaded_file(user_id, filename, uploaded_bytes)  # type: ignore[arg-type]
+                file_size = len(uploaded_bytes)
+
+            snapshot = {
+                "filename": filename,
+                "profile": profile,
+                "quality": quality,
+                "evaluation": evaluation,
+                "role_comparison": role_comparison,
+                "interview_questions": questions,
+                "has_uploaded_file": bool(stored_rel_path),
+            }
+            analysis_id = db.save_analysis(
+                owner_key=owner,  # type: ignore[arg-type]
+                filename=filename,
+                target_position=evaluation.get("target_position", target_position),
+                overall_score=evaluation.get("overall_score", 0),
+                skill_score=evaluation.get("skill_score", 0),
+                ats_score=quality.get("ats_score", 0),
+                career_level=evaluation.get("level", "Junior"),
+                payload=snapshot,
+                stored_file_path=stored_rel_path,
+                file_size=file_size,
+            )
+            snapshot["analysis_id"] = analysis_id
+            return jsonify(snapshot), 200
+        except requests.RequestException:
+            return jsonify({"detail": "FastAPI intelligence backend could not be reached."}), 503
+
+    @app.post("/api/re-evaluate")
+    def api_re_evaluate():
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        allowed, resp = _check_rate("re_evaluate", limit=40)
+        if not allowed:
+            return resp
+        body = request.get_json(silent=True) or {}
+        profile = body.get("profile")
+        quality = body.get("quality") or {}
+        filename = str(body.get("filename") or "Active CV")
+        target_position = str(body.get("target_position") or "AI Engineer").strip()
+        if not isinstance(profile, dict):
+            return jsonify({"detail": "Active profile is required."}), 400
+        try:
+            eval_code, evaluation = upstream.post_json(
+                "/api/v1/evaluation/analyze",
+                {"profile": profile, "target_position": target_position},
+            )
+            if eval_code != 200:
+                return jsonify(evaluation), eval_code
+            cmp_code, role_comparison = upstream.post_json(
+                "/api/v1/evaluation/compare-roles",
+                {"profile": profile},
+            )
+            int_code, interview_data = upstream.post_json(
+                "/api/v1/assistant/interview-questions",
+                {"profile": profile, "evaluation": evaluation, "num_questions": 8},
+            )
+            snapshot = {
+                "filename": filename,
+                "profile": profile,
+                "quality": quality,
+                "evaluation": evaluation,
+                "role_comparison": role_comparison if cmp_code == 200 else {},
+                "interview_questions": interview_data.get("questions", []) if int_code == 200 else [],
+            }
+            analysis_id = db.save_analysis(
+                owner_key=owner,  # type: ignore[arg-type]
+                filename=filename,
+                target_position=evaluation.get("target_position", target_position),
+                overall_score=evaluation.get("overall_score", 0),
+                skill_score=evaluation.get("skill_score", 0),
+                ats_score=quality.get("ats_score", 0),
+                career_level=evaluation.get("level", "Junior"),
+                payload=snapshot,
+            )
+            snapshot["analysis_id"] = analysis_id
+            return jsonify(snapshot), 200
+        except requests.RequestException:
+            return jsonify({"detail": "FastAPI intelligence backend could not be reached."}), 503
+
+    @app.post("/api/jobs/match")
+    def api_jobs_match():
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        allowed, resp = _check_rate("jobs_match", limit=20)
+        if not allowed:
+            return resp
+        body = dict(request.get_json(silent=True) or {})
+        raw_analysis_id = body.pop("analysis_id", None)
+        try:
+            code, data = upstream.post_json("/api/v1/jobs/match", body, timeout=90)
+            if code == 200 and raw_analysis_id is not None:
+                try:
+                    analysis_id = int(raw_analysis_id)
+                    db.update_analysis_jobs(
+                        owner_key=owner,  # type: ignore[arg-type]
+                        analysis_id=analysis_id,
+                        jobs=data.get("jobs") or [],
+                        jobs_warning=data.get("warning"),
+                        jobs_diagnostics=data.get("diagnostics"),
+                    )
+                except (TypeError, ValueError):
+                    pass
+            return jsonify(data), code
+        except requests.RequestException:
+            return jsonify({"detail": "Job matching service could not be reached."}), 503
+
+    @app.post("/api/interview/questions")
+    def api_interview_questions():
+        _uid, _owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        allowed, resp = _check_rate("interview_q", limit=30)
+        if not allowed:
+            return resp
+        body = request.get_json(silent=True) or {}
+        try:
+            code, data = upstream.post_json("/api/v1/assistant/interview-questions", body, timeout=90)
+            return jsonify(data), code
+        except requests.RequestException:
+            return jsonify({"detail": "Interview generator could not be reached."}), 503
+
+    @app.post("/api/interview/evaluate")
+    def api_interview_evaluate():
+        _uid, _owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        allowed, resp = _check_rate("interview_eval", limit=40)
+        if not allowed:
+            return resp
+        body = request.get_json(silent=True) or {}
+        try:
+            code, data = upstream.post_json("/api/v1/assistant/interview-evaluate", body, timeout=60)
+            return jsonify(data), code
+        except requests.RequestException:
+            return jsonify({"detail": "Interview evaluator could not be reached."}), 503
+
+    @app.post("/api/interview/complete")
+    def api_interview_complete():
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        body = request.get_json(silent=True) or {}
+        target_position = str(body.get("target_position") or "AI Engineer").strip()
+        results = body.get("results") or []
+        raw_analysis_id = body.get("analysis_id")
+        analysis_id = None
+        if raw_analysis_id is not None:
             try:
-                analyze_cv(uploaded, position)
-                st.success("CV analyzed. Your personalized interview is ready.")
-            except requests.RequestException as exc:
-                st.error(f"Backend connection failed: {exc}")
-            except Exception as exc:
-                st.error(f"Analysis failed: {exc}")
+                analysis_id = int(raw_analysis_id)
+            except (TypeError, ValueError):
+                analysis_id = None
+        if not isinstance(results, list) or not results:
+            return jsonify({"detail": "Interview results are required."}), 400
+        scores = [float(item.get("score", 0)) for item in results if isinstance(item, dict)]
+        avg = round(sum(scores) / len(scores), 1) if scores else 0.0
+        session_id = db.save_interview_session(
+            owner_key=owner,  # type: ignore[arg-type]
+            target_position=target_position,
+            average_score=avg,
+            results=results[:20],
+            analysis_id=analysis_id,
+        )
+        return jsonify({"id": session_id, "average_score": avg}), 201
 
-if st.session_state.uploaded_name:
-    st.caption(f"Active CV: **{st.session_state.uploaded_name}** · Target role: **{st.session_state.evaluation['target_position']}**")
+    @app.post("/api/copilot/chat")
+    def api_copilot_chat():
+        _uid, _owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        allowed, resp = _check_rate("copilot_chat", limit=40)
+        if not allowed:
+            return resp
+        body = request.get_json(silent=True) or {}
+        try:
+            code, data = upstream.post_json("/api/v1/assistant/chat", body, timeout=60)
+            return jsonify(data), code
+        except requests.RequestException:
+            return jsonify({"detail": "Career Copilot backend could not be reached."}), 503
 
-tabs = st.tabs(["Overview", "CV Analysis", "Skill Gaps", "Job Matches", "Interview Prep"])
+    # ------------------------------------------------------------------
+    # Logged-In User Saved CVs, Uploaded Files & Full Results Library
+    # ------------------------------------------------------------------
+    @app.get("/api/workspace/saved-cvs")
+    def workspace_saved_cvs_list():
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
 
-with tabs[0]:
-    if not st.session_state.evaluation:
-        st.markdown('<div class="section-title">Welcome to your career workspace</div>', unsafe_allow_html=True)
-        c1,c2,c3=st.columns(3)
-        c1.markdown(metric_card("01","Upload your CV"),unsafe_allow_html=True); c2.markdown(metric_card("02","Choose a target role"),unsafe_allow_html=True); c3.markdown(metric_card("03","Get evidence-based analysis"),unsafe_allow_html=True)
-    else:
-        e=st.session_state.evaluation
-        m1,m2,m3,m4=st.columns(4)
-        m1.markdown(metric_card("Career level",e["level"]),unsafe_allow_html=True)
-        m2.markdown(metric_card("Experience",f'{e["experience_years"]} years'),unsafe_allow_html=True)
-        m3.markdown(metric_card("Skill coverage",f'{e["skill_score"]}%'),unsafe_allow_html=True)
-        m4.markdown(metric_card("Overall readiness",f'{e["overall_score"]}%'),unsafe_allow_html=True)
-        st.markdown(f'<div class="card"><strong>Level basis</strong><br><span style="color:#8e9bb0">{html.escape(e.get("level_basis","Based on professional experience"))}</span><br><br><strong>Projects detected</strong><br><span style="color:#8e9bb0">{e.get("projects_count",0)} project(s)</span></div>',unsafe_allow_html=True)
-        st.markdown('<div class="section-title">Detected skills</div>',unsafe_allow_html=True)
-        st.markdown(f'<div class="card">{skill_pills(st.session_state.profile["skills"])}</div>',unsafe_allow_html=True)
+        items = db.list_analyses(owner, limit=30)  # type: ignore[arg-type]
+        latest = db.get_latest_analysis(owner)  # type: ignore[arg-type]
+        interviews = db.list_interview_sessions(owner, limit=20)  # type: ignore[arg-type]
+        saved_jobs = db.list_saved_jobs(owner)  # type: ignore[arg-type]
 
-with tabs[1]:
-    st.markdown('<div class="section-title">Structured CV profile</div>',unsafe_allow_html=True)
-    if not st.session_state.profile:
-        st.info("Upload and analyze a CV to view its profile.")
-    else:
-        p=st.session_state.profile
-        c1,c2,c3=st.columns(3)
-        c1.markdown(metric_card("Professional experience",f'{p["experience_years"]} years'),unsafe_allow_html=True)
-        c2.markdown(metric_card("Projects detected",p["projects_count"]),unsafe_allow_html=True)
-        c3.markdown(metric_card("Skills detected",len(p["skills"])),unsafe_allow_html=True)
-        if p.get("projects"):
-            st.markdown('<div class="section-title">Projects detected</div>',unsafe_allow_html=True)
-            for idx, project in enumerate(p["projects"],1):
-                st.markdown(f'<div class="gap"><strong>{idx}. {html.escape(project)}</strong></div>',unsafe_allow_html=True)
-        st.markdown('<div class="section-title">Detected skills</div>',unsafe_allow_html=True)
-        st.markdown(f'<div class="card">{skill_pills(p["skills"])}</div>',unsafe_allow_html=True)
-        st.markdown('<div class="section-title">Extracted CV text</div>',unsafe_allow_html=True)
-        st.text_area("CV text",p["raw_text"],height=430,label_visibility="collapsed")
+        unique_hashes = {item["cv_hash"] for item in items if item.get("cv_hash")}
+        scores = [float(item["overall_score"]) for item in items]
+        stats = {
+            "total_analyses": len(items),
+            "unique_cvs": len(unique_hashes) if unique_hashes else len(items),
+            "best_score": round(max(scores), 1) if scores else 0.0,
+            "average_score": round(sum(scores) / len(scores), 1) if scores else 0.0,
+            "total_interviews": len(interviews),
+            "saved_jobs_count": len(saved_jobs),
+        }
+        return jsonify({
+            "saved_cvs": items,
+            "latest": latest,
+            "stats": stats,
+        })
 
-with tabs[2]:
-    st.markdown('<div class="section-title">Skill Gap Analysis</div>',unsafe_allow_html=True)
-    if not st.session_state.evaluation:
-        st.info("Analyze a CV first to generate personalized skill gaps.")
-    else:
-        e = st.session_state.evaluation
-        gaps = e.get("skill_gaps", [])
-        summary = e.get("gap_summary", {})
-        if not gaps:
-            st.success("Excellent — your profile currently covers all evaluated requirements for this role.")
-        else:
-            c1,c2,c3,c4 = st.columns(4)
-            c1.markdown(metric_card("Skill coverage", f'{e.get("skill_coverage", e.get("skill_score", 0))}%'), unsafe_allow_html=True)
-            c2.markdown(metric_card("Skills missing", e.get("missing_skills_count", len(gaps))), unsafe_allow_html=True)
-            c3.markdown(metric_card("Critical gaps", summary.get("critical", 0)), unsafe_allow_html=True)
-            c4.markdown(metric_card("Next focus", e.get("next_focus") or "None"), unsafe_allow_html=True)
+    @app.get("/api/workspace/saved-cvs/<int:analysis_id>")
+    def workspace_saved_cv_detail(analysis_id: int):
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        item = db.get_analysis(owner, analysis_id)  # type: ignore[arg-type]
+        if not item:
+            return jsonify({"detail": "Saved CV result not found."}), 404
+        return jsonify(item)
 
-            coverage = float(e.get("skill_coverage", e.get("skill_score", 0)) or 0)
-            st.markdown(f'''<div class="card" style="margin-top:.8rem">
-                <div style="display:flex;justify-content:space-between;gap:1rem;align-items:center">
-                    <div><strong>{e.get("matched_skills_count", 0)} of {e.get("required_skills_count", 0)} weighted requirements covered</strong>
-                    <div style="color:#8e9bb0;font-size:.76rem;margin-top:.25rem">Gaps are ranked by how much they affect your target-role readiness.</div></div>
-                    <strong style="color:#82b5ff;font-size:1.15rem">{coverage:.1f}%</strong>
-                </div>
-                <div style="height:8px;background:rgba(148,163,184,.12);border-radius:99px;margin-top:.9rem;overflow:hidden">
-                    <div style="height:100%;width:{max(0,min(100,coverage))}%;background:linear-gradient(90deg,#397fd7,#665bd7);border-radius:99px"></div>
-                </div>
-            </div>''', unsafe_allow_html=True)
+    @app.get("/api/workspace/saved-cvs/<int:analysis_id>/file")
+    def workspace_saved_cv_download_file(analysis_id: int):
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        info = db.get_analysis_file_info(owner, analysis_id)  # type: ignore[arg-type]
+        if not info or not info.get("stored_file_path"):
+            return jsonify({"detail": "Uploaded CV file not found for this record."}), 404
+        target = (uploads_root / info["stored_file_path"]).resolve()
+        if not target.is_relative_to(uploads_root) or not target.is_file():
+            return jsonify({"detail": "Uploaded CV file is no longer available."}), 404
+        return send_file(
+            target,
+            as_attachment=True,
+            download_name=info["filename"],
+        )
 
-            st.markdown('<div class="section-title">What to improve first</div>',unsafe_allow_html=True)
-            for idx, item in enumerate(gaps[:12], 1):
-                priority = int(item.get("priority", 0))
-                badge = item.get("priority_label") or ("Critical" if priority>=9 else "High" if priority>=7 else "Medium" if priority>=5 else "Low")
-                badge_class = "critical" if badge == "Critical" else "high" if badge == "High" else ""
-                st.markdown(f'''<div class="gap">
-                    <div style="display:flex;justify-content:space-between;gap:1rem;align-items:flex-start">
-                        <div><strong>{idx}. {html.escape(item["skill"])}</strong> <span class="badge {badge_class}">{badge}</span>
-                        <div style="color:#8e9bb0;font-size:.74rem;margin-top:.35rem">Role impact: {item.get("impact_percent", 0)}% · Requirement weight: {priority}/10</div></div>
-                    </div>
-                    <div style="margin-top:.75rem;color:#d9e1ed;font-size:.82rem;line-height:1.55"><strong>Why it matters:</strong> {html.escape(item.get("why_it_matters", "This capability is part of the target role."))}</div>
-                    <div style="margin-top:.45rem;color:#a6b4c7;font-size:.8rem;line-height:1.55"><strong>Recommended next step:</strong> {html.escape(item.get("recommended_action", "Strengthen this skill through a focused project."))}</div>
-                </div>''',unsafe_allow_html=True)
+    @app.patch("/api/workspace/saved-cvs/<int:analysis_id>")
+    def workspace_saved_cv_update(analysis_id: int):
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        body = request.get_json(silent=True) or {}
+        custom_title = body.get("custom_title")
+        notes = body.get("notes")
+        if custom_title is not None:
+            custom_title = str(custom_title).strip()
+            if len(custom_title) < 1 or len(custom_title) > 120:
+                return jsonify({"detail": "Title must be between 1 and 120 characters."}), 400
+        if notes is not None:
+            notes = str(notes).strip()
+            if len(notes) > 1000:
+                return jsonify({"detail": "Notes cannot exceed 1000 characters."}), 400
 
-            st.markdown('<div class="section-title">Personalized roadmap</div>',unsafe_allow_html=True)
-            roadmap = e.get("recommendations", [])
-            for idx, recommendation in enumerate(roadmap[:5], 1):
-                st.markdown(f'<div class="card" style="padding:.85rem 1rem;margin-bottom:.5rem"><strong>0{idx}</strong><span style="color:#a6b4c7;margin-left:.7rem">{html.escape(recommendation)}</span></div>',unsafe_allow_html=True)
+        updated = db.update_analysis_metadata(
+            owner_key=owner,  # type: ignore[arg-type]
+            analysis_id=analysis_id,
+            custom_title=custom_title,
+            notes=notes,
+        )
+        if not updated:
+            return jsonify({"detail": "Saved CV result not found."}), 404
+        return jsonify({"saved_cv": updated})
 
-with tabs[3]:
-    st.markdown('<div class="section-title">CV-Based Job Matches</div>',unsafe_allow_html=True)
-    if not st.session_state.profile:
-        st.info("Upload and analyze your CV first.")
-    else:
-        st.markdown('<div class="card"><strong>How matching works</strong><br><span style="color:#8e9bb0">Each listing is compared with the skills detected in this specific CV. When the job exposes experience requirements, experience contributes to the final score as well.</span></div>',unsafe_allow_html=True)
-        if st.session_state.jobs_warning: st.warning(st.session_state.jobs_warning)
-        if st.session_state.jobs_diagnostics:
-            with st.expander("Job source diagnostics"):
-                st.json(st.session_state.jobs_diagnostics)
-        if st.button("Refresh live jobs"):
-            with st.spinner("Refreshing and rescoring opportunities..."):
-                try:
-                    r=requests.post(f"{API_URL}/api/v1/jobs/match",json={"profile":st.session_state.profile,"target_position":st.session_state.evaluation["target_position"],"limit":12},timeout=90);r.raise_for_status();payload=r.json();st.session_state.jobs=payload.get("jobs",[]);st.session_state.jobs_warning=payload.get("warning");st.session_state.jobs_diagnostics=payload.get("diagnostics")
-                except requests.RequestException as exc: st.error(f"Job search failed: {exc}")
-        if st.session_state.jobs:
-            st.caption(f"Showing {len(st.session_state.jobs)} opportunities ranked against the uploaded CV.")
-            for job in st.session_state.jobs:
-                matched=', '.join(job.get('matched_skills',[])[:6]) or 'No direct skill matches detected'
-                missing=', '.join(job.get('missing_skills',[])[:6]) or 'None detected'
-                desc=job.get('description','')[:300]
-                score=job.get('match_score')
-                score_html=f'{score}%' if score is not None else '<span style="font-size:.7rem;color:#8e9bb0">Insufficient data</span>'
-                exp=job.get('experience_required')
-                exp_text=f" · Experience required: {exp:g} yrs" if exp else ""
-                st.markdown(f'<div class="job"><div style="display:flex;justify-content:space-between;gap:1rem"><div><h3>{html.escape(job["title"])}</h3><div class="job-meta">{html.escape(job["company"])} · {html.escape(job["location"])} · <span class="source">{html.escape(job["source"])}</span>{exp_text}</div></div><div class="score">{score_html}</div></div><div class="job-desc">Matched: {html.escape(matched)}<br>Gaps: {html.escape(missing)}<br>{html.escape(desc)}</div><div style="margin-top:.7rem"><a href="{html.escape(job["url"],quote=True)}" target="_blank" style="color:#82b5ff;font-size:.78rem">View job</a></div></div>',unsafe_allow_html=True)
-        else: st.info("No live jobs were found for this search yet. Expand 'Job source diagnostics' above to see which sources responded.")
+    @app.delete("/api/workspace/saved-cvs/<int:analysis_id>")
+    def workspace_saved_cv_delete(analysis_id: int):
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        info = db.get_analysis_file_info(owner, analysis_id)  # type: ignore[arg-type]
+        deleted = db.delete_analysis(owner, analysis_id)  # type: ignore[arg-type]
+        if not deleted:
+            return jsonify({"detail": "Saved CV result not found."}), 404
+        if info:
+            _remove_stored_file(info.get("stored_file_path"))
+        return jsonify({"deleted": True})
 
-with tabs[4]:
-    st.markdown('<div class="section-title">Interview Simulator</div>',unsafe_allow_html=True)
-    if not st.session_state.evaluation:
-        st.info("Analyze a CV first so the interview can be tailored to your target role and actual CV.")
-    elif not st.session_state.interview_questions:
-        # Final guard for stale Streamlit state from an older app version.
-        st.session_state.interview_questions = _local_interview_fallback(st.session_state.profile, st.session_state.evaluation, 8)
-        st.rerun()
-    else:
-        questions=st.session_state.interview_questions
-        idx=st.session_state.interview_index
-        if st.session_state.get("interview_generation_warning") and idx == 0 and not st.session_state.interview_results:
-            st.info("The AI interview service was temporarily unavailable, so CareerLens created a CV-specific local interview instead.")
-        if idx == 0 and not st.session_state.interview_results:
-            st.markdown('<div class="interview-card"><strong>Personalized interview ready</strong><br><span style="color:#8e9bb0">Questions were generated automatically from this exact CV: projects, skills, experience, target position, and skill gaps. Different CVs produce different questions.</span></div>',unsafe_allow_html=True)
-        if idx >= len(questions):
-            scores=[float(x["score"]) for x in st.session_state.interview_results]
-            avg=round(sum(scores)/len(scores),1) if scores else 0
-            st.markdown(f'<div class="interview-card"><div class="question-number">Interview complete</div><div class="question">Final interview score: {avg}/10</div><span style="color:#8e9bb0">Review each answer below and use the feedback to improve before the real interview.</span></div>',unsafe_allow_html=True)
-            for n,res in enumerate(st.session_state.interview_results,1):
-                st.markdown(f'<div class="result"><strong>Question {n}</strong><div class="result-score">{res["score"]}/10</div><div style="margin-top:.4rem"><strong>What was good:</strong> {html.escape(res.get("what_was_good", ""))}</div><div style="margin-top:.25rem"><strong>How to improve:</strong> {html.escape(res.get("how_to_improve", ""))}</div></div>',unsafe_allow_html=True)
-            if st.button("Generate a new interview"):
-                try:
-                    with st.spinner("Generating a fresh CV-specific interview..."):
-                        r=requests.post(f"{API_URL}/api/v1/assistant/interview-questions",json={"profile":st.session_state.profile,"evaluation":st.session_state.evaluation,"num_questions":8},timeout=90);r.raise_for_status();st.session_state.interview_questions=r.json().get("questions",[]);st.session_state.interview_index=0;st.session_state.interview_results=[];st.session_state.interview_answer="";st.rerun()
-                except requests.RequestException as exc: st.error(f"Interview service failed: {exc}")
-        else:
-            q=questions[idx]
-            st.markdown(f'<div class="interview-card"><div class="question-number">Question {idx+1} of {len(questions)}</div><div class="question">{html.escape(q.get("question", ""))}</div><span style="color:#8e9bb0">Focus: {html.escape(q.get("focus", "Technical interview"))}</span></div>',unsafe_allow_html=True)
-            answer=st.text_area("Your answer",value=st.session_state.interview_answer,height=220,placeholder="Answer as if you were speaking to the interviewer. Include your reasoning and a concrete example when possible.",key=f"interview_answer_{idx}")
-            if st.button("Submit answer",type="primary"):
-                if not answer.strip():
-                    st.warning("Write an answer before submitting.")
-                else:
-                    with st.spinner("Evaluating your answer..."):
-                        try:
-                            r=requests.post(f"{API_URL}/api/v1/assistant/interview-evaluate",json={"profile":st.session_state.profile,"evaluation":st.session_state.evaluation,"question":q.get("question",""),"answer":answer},timeout=60);r.raise_for_status();res=r.json();st.session_state.interview_results.append(res);st.session_state.interview_index += 1;st.session_state.interview_answer="";st.rerun()
-                        except requests.RequestException as exc: st.error(f"Interview evaluation failed: {exc}")
+    # ------------------------------------------------------------------
+    # Workspace Persistence: History & Saved Job Tracker (Signed-In Only)
+    # ------------------------------------------------------------------
+    @app.get("/api/workspace/history")
+    def workspace_history():
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        return jsonify({
+            "analyses": db.list_analyses(owner, limit=30),  # type: ignore[arg-type]
+            "interviews": db.list_interview_sessions(owner, limit=20),  # type: ignore[arg-type]
+        })
 
-st.markdown('<div class="footer">CareerLens AI · CV intelligence · CV-based job matching · Interview simulator</div>',unsafe_allow_html=True)
+    @app.get("/api/workspace/history/<int:analysis_id>")
+    def workspace_get_analysis(analysis_id: int):
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        item = db.get_analysis(owner, analysis_id)  # type: ignore[arg-type]
+        if not item:
+            return jsonify({"detail": "Analysis not found."}), 404
+        return jsonify(item)
+
+    @app.delete("/api/workspace/history/<int:analysis_id>")
+    def workspace_delete_analysis(analysis_id: int):
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        info = db.get_analysis_file_info(owner, analysis_id)  # type: ignore[arg-type]
+        deleted = db.delete_analysis(owner, analysis_id)  # type: ignore[arg-type]
+        if not deleted:
+            return jsonify({"detail": "Analysis not found."}), 404
+        if info:
+            _remove_stored_file(info.get("stored_file_path"))
+        return jsonify({"deleted": True})
+
+    @app.get("/api/workspace/saved-jobs")
+    def workspace_list_saved_jobs():
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        return jsonify({"saved_jobs": db.list_saved_jobs(owner)})  # type: ignore[arg-type]
+
+    @app.post("/api/workspace/saved-jobs")
+    def workspace_save_job():
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        body = request.get_json(silent=True) or {}
+        job_id = str(body.get("job_id") or "").strip()
+        title = str(body.get("title") or "").strip()
+        url = str(body.get("url") or "").strip()
+        status_val = str(body.get("status") or "Saved").strip()
+        if not job_id or not title:
+            return jsonify({"detail": "job_id and title are required."}), 400
+        if url and not _is_valid_http_url(url):
+            return jsonify({"detail": "Job URL must be a valid http(s) URL."}), 400
+        if status_val not in ALLOWED_JOB_STATUSES:
+            return jsonify({"detail": f"Invalid status. Allowed: {', '.join(sorted(ALLOWED_JOB_STATUSES))}"}), 400
+
+        score_raw = body.get("match_score")
+        match_score = float(score_raw) if score_raw is not None else None
+        saved = db.upsert_saved_job(
+            owner_key=owner,  # type: ignore[arg-type]
+            job_id=job_id,
+            title=title,
+            company=str(body.get("company") or "Unknown company"),
+            location=str(body.get("location") or "Not specified"),
+            source=str(body.get("source") or "Web"),
+            url=url,
+            match_score=match_score,
+            status=status_val,
+            notes=str(body.get("notes") or ""),
+        )
+        return jsonify({"saved_job": saved}), 200
+
+    @app.delete("/api/workspace/saved-jobs/<int:saved_id>")
+    def workspace_delete_saved_job(saved_id: int):
+        _uid, owner, err_resp = _require_logged_in_user()
+        if err_resp is not None:
+            return err_resp
+        deleted = db.delete_saved_job(owner, saved_id)  # type: ignore[arg-type]
+        if not deleted:
+            return jsonify({"detail": "Saved job not found."}), 404
+        return jsonify({"deleted": True})
+
+    return app
+
+
+app = create_app()
+
+
+if __name__ == "__main__":
+    host = os.getenv("FLASK_HOST", "127.0.0.1")
+    port = int(os.getenv("FLASK_PORT", "5000"))
+    app.run(host=host, port=port, debug=False)

@@ -69,9 +69,48 @@ POSITION_PROFILES = {
     },
 }
 
+POSITION_METADATA = {
+    "AI Engineer": {
+        "category": "Applied AI Systems",
+        "summary": "End-to-end AI application engineering combining ML, LLMs, RAG, APIs, and production deployment.",
+    },
+    "ML Engineer": {
+        "category": "Machine Learning & MLOps",
+        "summary": "Model training pipelines, scalable inference, experimentation, and cloud MLOps infrastructure.",
+    },
+    "NLP Engineer": {
+        "category": "Language Intelligence",
+        "summary": "Natural language processing, transformer fine-tuning, retrieval systems, and semantic search.",
+    },
+    "Computer Vision Engineer": {
+        "category": "Visual Intelligence",
+        "summary": "Image/video understanding, detection, segmentation, OpenCV pipelines, and vision model deployment.",
+    },
+    "Generative AI Engineer": {
+        "category": "LLMs & Agentic Workflows",
+        "summary": "Production LLM orchestration, RAG pipelines, multi-agent systems, evaluation, and guardrails.",
+    },
+}
+
 
 def get_position_profile(position: str) -> dict:
     if position in POSITION_PROFILES:
         return POSITION_PROFILES[position]
 
     return POSITION_PROFILES["AI Engineer"]
+
+
+def list_positions() -> list[dict]:
+    items = []
+    for name, skills in POSITION_PROFILES.items():
+        meta = POSITION_METADATA.get(name, {})
+        items.append({
+            "name": name,
+            "category": meta.get("category", "AI & Engineering"),
+            "summary": meta.get("summary", ""),
+            "required_skills_count": len(skills),
+            "top_skills": [
+                skill for skill, _ in sorted(skills.items(), key=lambda kv: kv[1], reverse=True)[:5]
+            ],
+        })
+    return items

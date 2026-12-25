@@ -1,13 +1,62 @@
 from __future__ import annotations
 
 import html
+import ipaddress
 import re
+import socket
+import threading
+import time
 from typing import Any
+from urllib.parse import urlparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
 
 from src.matching.matcher import calculate_job_match
+
+_JOB_CACHE_TTL_SECONDS = 300
+_JOB_CACHE_LOCK = threading.Lock()
+_JOB_CACHE: dict[str, tuple[float, list[dict[str, Any]], dict[str, Any]]] = {}
+
+
+def is_safe_public_url(url: str) -> bool:
+    """Block SSRF by ensuring URLs use http(s) and resolve strictly to public IPs."""
+    if not url or len(url) > 2048:
+        return False
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return False
+
+    hostname = parsed.hostname.strip().lower()
+    if hostname in {"localhost", "localhost.localdomain"} or hostname.endswith(".local"):
+        return False
+
+    try:
+        ip = ipaddress.ip_address(hostname)
+        return ip.is_global
+    except ValueError:
+        pass
+
+    try:
+        addr_infos = socket.getaddrinfo(hostname, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+
+    if not addr_infos:
+        return False
+
+    for info in addr_infos:
+        sockaddr = info[4]
+        try:
+            resolved_ip = ipaddress.ip_address(sockaddr[0])
+        except ValueError:
+            return False
+        if not resolved_ip.is_global:
+            return False
+    return True
 
 # BeautifulSoup is required for the LinkedIn/Wuzzuf/Indeed scrapers, but it's
 # a newly-added dependency. If someone runs the API without re-running
@@ -309,13 +358,17 @@ def _fetch_indeed_jobs(query: str, location: str, limit: int) -> list[dict[str, 
 
 def _enrich_job(job: dict[str, Any]) -> dict[str, Any]:
     """Fetch the public job page when possible so matching uses the actual
-    description instead of only the listing title. This fixes the old 0/100
-    behavior caused by title-only listings having too little skill data."""
-    url = job.get("url")
-    if not url:
+    description instead of only the listing title. Enforces SSRF protection."""
+    url = str(job.get("url") or "")
+    if not is_safe_public_url(url):
         return job
     try:
-        response = requests.get(url, headers=_HEADERS, timeout=10)
+        response = requests.get(url, headers=_HEADERS, timeout=10, allow_redirects=False)
+        if response.is_redirect and response.headers.get("Location"):
+            redirect_url = response.headers["Location"]
+            if not is_safe_public_url(redirect_url):
+                return job
+            response = requests.get(redirect_url, headers=_HEADERS, timeout=10, allow_redirects=False)
         response.raise_for_status()
         soup = BeautifulSoup(response.text, "html.parser") if _BS4_AVAILABLE else None
         if soup is None:
@@ -434,9 +487,23 @@ def _fetch_remoteok_jobs(target_position: str, limit: int) -> list[dict[str, Any
 
 
 def fetch_live_jobs(
-    target_position: str, limit: int = 30, diagnostics: dict[str, Any] | None = None
+    target_position: str,
+    limit: int = 30,
+    diagnostics: dict[str, Any] | None = None,
+    force_refresh: bool = False,
 ) -> list[dict[str, Any]]:
     """Collect jobs from HTML sources and public JSON feeds, recording source health."""
+    cache_key = f"{target_position.casefold()}:{limit}"
+    now = time.monotonic()
+    if not force_refresh:
+        with _JOB_CACHE_LOCK:
+            cached = _JOB_CACHE.get(cache_key)
+            if cached and (now - cached[0]) < _JOB_CACHE_TTL_SECONDS:
+                _, cached_jobs, cached_diag = cached
+                if diagnostics is not None:
+                    diagnostics.update({**cached_diag, "cached": True})
+                return [dict(item) for item in cached_jobs]
+
     queries = ROLE_QUERIES.get(target_position, [target_position])
     jobs: dict[str, dict[str, Any]] = {}
     source_counts: dict[str, int] = {}
@@ -476,15 +543,30 @@ def fetch_live_jobs(
             source_counts[source] = 0
             source_errors[source] = f"{type(exc).__name__}: {exc}"
 
+    diag_payload = {"source_counts": source_counts, "source_errors": source_errors, "cached": False}
+    result_jobs = list(jobs.values())[:limit]
+    if result_jobs:
+        with _JOB_CACHE_LOCK:
+            _JOB_CACHE[cache_key] = (now, [dict(item) for item in result_jobs], dict(diag_payload))
+
     if diagnostics is not None:
-        diagnostics.update({"source_counts": source_counts, "source_errors": source_errors})
-    return list(jobs.values())[:limit]
+        diagnostics.update(diag_payload)
+    return result_jobs
 
 
 def rank_jobs(
-    profile: dict, target_position: str, limit: int = 12, diagnostics: dict[str, Any] | None = None
+    profile: dict,
+    target_position: str,
+    limit: int = 12,
+    diagnostics: dict[str, Any] | None = None,
+    force_refresh: bool = False,
 ) -> list[dict[str, Any]]:
-    jobs = fetch_live_jobs(target_position, limit=max(limit * 3, 30), diagnostics=diagnostics)
+    jobs = fetch_live_jobs(
+        target_position,
+        limit=max(limit * 3, 30),
+        diagnostics=diagnostics,
+        force_refresh=force_refresh,
+    )
 
     # Enrich several listings concurrently; otherwise one slow job page would
     # make the whole dashboard feel blocked.
