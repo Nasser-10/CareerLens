@@ -3,6 +3,9 @@ __pycache__/
 .venv/
 .env
 .pytest_cache/
+build/
+dist/
+*.spec
 data/uploads/*
 data/processed/*
 data/.dev_secrets.json

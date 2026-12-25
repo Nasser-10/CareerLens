@@ -90,10 +90,10 @@ def check_api_health(api_url: str, api_key: str) -> bool:
         return False
 
 
-def wait_for_api(
+def wait_for_service(
     process: subprocess.Popen,
-    api_url: str,
-    api_key: str,
+    url: str,
+    headers: dict[str, str] | None = None,
     timeout: int = 30,
 ) -> bool:
     start_time = time.time()
@@ -101,11 +101,41 @@ def wait_for_api(
     while time.time() - start_time < timeout:
         if process.poll() is not None:
             return False
-        if check_api_health(api_url, api_key):
-            return True
+        req = urllib.request.Request(url, headers=headers or {"Accept": "application/json"}, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=3) as response:
+                if response.status == 200:
+                    data = json.loads(response.read().decode("utf-8"))
+                    if data.get("status") == "ok":
+                        return True
+        except (
+            urllib.error.URLError,
+            urllib.error.HTTPError,
+            TimeoutError,
+            OSError,
+            ValueError,
+        ):
+            pass
         time.sleep(0.5)
 
     return False
+
+
+def wait_for_api(
+    process: subprocess.Popen,
+    api_url: str,
+    api_key: str,
+    timeout: int = 30,
+) -> bool:
+    headers = {"Accept": "application/json"}
+    if api_key:
+        headers["X-API-Key"] = api_key
+    return wait_for_service(
+        process,
+        f"{api_url.rstrip('/')}/api/v1/health",
+        headers=headers,
+        timeout=timeout,
+    )
 
 
 def stop_processes(processes: list[subprocess.Popen]) -> None:
@@ -184,6 +214,8 @@ def main() -> int:
                 "-m",
                 "uvicorn",
                 "api.main:app",
+                "--app-dir",
+                str(ROOT),
                 "--host",
                 api_host,
                 "--port",
@@ -203,18 +235,21 @@ def main() -> int:
         print("[OK] FastAPI is healthy.", flush=True)
 
         print("\n[2/2] Starting Flask...", flush=True)
+        flask_script = ROOT / "frontend" / "app.py"
         flask_proc = subprocess.Popen(
-            [sys.executable, "-m", "frontend.app"],
+            [sys.executable, str(flask_script)],
             cwd=str(ROOT),
             env=env,
         )
         processes.append(flask_proc)
 
-        time.sleep(1.5)
-        if flask_proc.poll() is not None:
+        flask_url = f"http://{flask_host}:{flask_port}"
+        print("Waiting for Flask health check...", flush=True)
+        if not wait_for_service(flask_proc, f"{flask_url}/api/health", timeout=20):
             raise RuntimeError(
                 "Flask failed to start. Check if port 5000 is already in use or review the logs above."
             )
+        print("[OK] Flask is healthy.", flush=True)
 
         print("\nCareerLens started successfully!", flush=True)
         print(f"Web Application : http://{flask_host}:{flask_port}")

@@ -7,11 +7,16 @@ import os
 from pathlib import Path
 import re
 import secrets
+import sys
 import threading
 import time
 from typing import Any
 from urllib.parse import urlparse
 import uuid
+
+_PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
+if sys.path[:1] != [_PROJECT_ROOT]:
+    sys.path.insert(0, _PROJECT_ROOT)
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request, send_file, session
@@ -34,8 +39,19 @@ def _sanitize_disk_filename(filename: str) -> str:
     return (cleaned or "cv_document")[:100]
 
 
-def _load_or_create_dev_secret(project_root: Path) -> str:
-    secrets_file = project_root / "data" / ".dev_secrets.json"
+def _runtime_paths() -> tuple[Path, Path]:
+    """Return (assets_frontend_dir, writable_data_dir) for source or frozen PyInstaller EXE."""
+    if getattr(sys, "frozen", False):
+        bundle_root = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+        local_app_data = os.getenv("LOCALAPPDATA") or str(Path.home())
+        data_root = Path(local_app_data) / "CareerLens" / "data"
+        return bundle_root / "frontend", data_root
+    frontend_dir = Path(__file__).resolve().parent
+    return frontend_dir, frontend_dir.parent / "data"
+
+
+def _load_or_create_dev_secret(data_dir: Path) -> str:
+    secrets_file = data_dir / ".dev_secrets.json"
     secrets_file.parent.mkdir(parents=True, exist_ok=True)
     if secrets_file.exists():
         try:
@@ -138,8 +154,8 @@ def create_app(
     config_override: dict[str, Any] | None = None,
     api_client: Any | None = None,
 ) -> Flask:
-    base_dir = Path(__file__).resolve().parent
-    project_root = base_dir.parent
+    base_dir, data_dir = _runtime_paths()
+    data_dir.mkdir(parents=True, exist_ok=True)
     app = Flask(
         __name__,
         template_folder=str(base_dir / "templates"),
@@ -152,10 +168,10 @@ def create_app(
     if not secret_key:
         if is_prod:
             raise RuntimeError("FLASK_SECRET_KEY must be set in production.")
-        secret_key = _load_or_create_dev_secret(project_root)
+        secret_key = _load_or_create_dev_secret(data_dir)
 
-    default_db = project_root / "data" / "careerlens.db"
-    default_uploads = project_root / "data" / "uploads"
+    default_db = data_dir / "careerlens.db"
+    default_uploads = data_dir / "uploads"
 
     app.config.update(
         SECRET_KEY=secret_key,

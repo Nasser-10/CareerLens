@@ -1,5 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
+import sys
+
+_PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
+if sys.path[:1] != [_PROJECT_ROOT]:
+    sys.path.insert(0, _PROJECT_ROOT)
+
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
