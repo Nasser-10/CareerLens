@@ -2,33 +2,31 @@
 
 Meet the 8 engineers responsible for designing, building, securing, and integrating **CareerLens AI**.
 
-> **Note:** Individual member portraits currently use the shared temporary image (`frontend/static/img/developers/placeholder.jpg`). Replace each member's image path (`member-1.jpg` through `member-8.jpg`) and display name when final team assets are ready.
-
 ---
 
 ## Team Ownership Matrix
 
 | # | Developer | System Role | Domain | Primary Modules |
 |---|---|---|---|---|
-| 01 | **Member 1** | Frontend & UI | `Frontend` | `frontend/templates/index.html`, `frontend/static/css/styles.css`, `frontend/static/js/app.js` |
-| 02 | **Member 2** | CV Processing & Extraction | `NLP / Parsing` | `src/cv/parser.py`, `src/cv/extractor.py`, `src/cv/quality.py` |
-| 03 | **Member 3** | Career Evaluation & Skill Gap Analysis | `Evaluation` | `src/evaluation/positions.py`, `src/evaluation/scorer.py` |
-| 04 | **Member 4** | Job Discovery & Web Scraping | `Data Collection` | `src/matching/jobs.py` |
-| 05 | **Member 5** | Job Matching & Ranking | `Matching Engine` | `src/matching/matcher.py` |
-| 06 | **Member 6** | AI Interview System | `AI Assistant` | `src/assistant/interview.py`, `api/routes/assistant.py` |
-| 07 | **Member 7** | LLM Integration & Context Management | `LLM / GenAI` | `src/assistant/llm.py`, `src/assistant/context.py`, `src/assistant/chat.py` |
+| 01 | **Ali** | Frontend & UI | `Frontend` | `frontend/templates/index.html`, `frontend/static/css/styles.css`, `frontend/static/js/app.js` |
+| 02 | **Khoskia** | CV Processing & Extraction | `NLP / Parsing` | `src/cv/parser.py`, `src/cv/extractor.py`, `src/cv/quality.py` |
+| 03 | **Abdelaziz** | Career Evaluation & Skill Gap Analysis | `Evaluation` | `src/evaluation/positions.py`, `src/evaluation/scorer.py` |
+| 04 | **Rafiq** | Job Discovery & Web Scraping | `Data Collection` | `src/matching/jobs.py` |
+| 05 | **Gamal** | Job Matching & Ranking | `Matching Engine` | `src/matching/matcher.py` |
+| 06 | **Abu Salem** | AI Interview System | `AI Assistant` | `src/assistant/interview.py`, `api/routes/assistant.py` |
+| 07 | **Nasser** | LLM Integration & Context Management | `LLM / GenAI` | `src/assistant/llm.py`, `src/assistant/context.py`, `src/assistant/chat.py` |
 | 08 | **Member 8** | Backend Architecture & Integration | `Backend` | `api/`, `frontend/app.py`, `frontend/db.py`, `run.py`, `tests/` |
 
 ---
 
 ## Detailed Member Profiles
 
-### 01 · Member 1 — Frontend & UI (`Frontend`)
+### 01 · Ali — Frontend & UI (`Frontend`)
 
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/placeholder.jpg" width="150" alt="Member 1 – Frontend & UI" />
+      <img src="frontend/static/img/developers/ali.jpg" width="150" alt="Ali – Frontend & UI" />
     </td>
     <td valign="top">
       <strong>Role:</strong> Frontend &amp; UI<br />
@@ -45,12 +43,12 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 
 ---
 
-### 02 · Member 2 — CV Processing & Extraction (`NLP / Parsing`)
+### 02 · Khoskia — CV Processing & Extraction (`NLP / Parsing`)
 
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/placeholder.jpg" width="150" alt="Member 2 – CV Processing & Extraction" />
+      <img src="frontend/static/img/developers/khoskia.jpg" width="150" alt="Khoskia – CV Processing & Extraction" />
     </td>
     <td valign="top">
       <strong>Role:</strong> CV Processing &amp; Extraction<br />
@@ -67,12 +65,12 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 
 ---
 
-### 03 · Member 3 — Career Evaluation & Skill Gap Analysis (`Evaluation`)
+### 03 · Abdelaziz — Career Evaluation & Skill Gap Analysis (`Evaluation`)
 
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/placeholder.jpg" width="150" alt="Member 3 – Career Evaluation & Skill Gap Analysis" />
+      <img src="frontend/static/img/developers/abdelaziz.jpg" width="150" alt="Abdelaziz – Career Evaluation & Skill Gap Analysis" />
     </td>
     <td valign="top">
       <strong>Role:</strong> Career Evaluation &amp; Skill Gap Analysis<br />
@@ -89,12 +87,12 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 
 ---
 
-### 04 · Member 4 — Job Discovery & Web Scraping (`Data Collection`)
+### 04 · Rafiq — Job Discovery & Web Scraping (`Data Collection`)
 
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/placeholder.jpg" width="150" alt="Member 4 – Job Discovery & Web Scraping" />
+      <img src="frontend/static/img/developers/rafiq.jpg" width="150" alt="Rafiq – Job Discovery & Web Scraping" />
     </td>
     <td valign="top">
       <strong>Role:</strong> Job Discovery &amp; Web Scraping<br />
@@ -111,12 +109,12 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 
 ---
 
-### 05 · Member 5 — Job Matching & Ranking (`Matching Engine`)
+### 05 · Gamal — Job Matching & Ranking (`Matching Engine`)
 
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/placeholder.jpg" width="150" alt="Member 5 – Job Matching & Ranking" />
+      <img src="frontend/static/img/developers/gamal.jpg" width="150" alt="Gamal – Job Matching & Ranking" />
     </td>
     <td valign="top">
       <strong>Role:</strong> Job Matching &amp; Ranking<br />
@@ -133,12 +131,12 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 
 ---
 
-### 06 · Member 6 — AI Interview System (`AI Assistant`)
+### 06 · Abu Salem — AI Interview System (`AI Assistant`)
 
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/placeholder.jpg" width="150" alt="Member 6 – AI Interview System" />
+      <img src="frontend/static/img/developers/abu-salem.jpg" width="150" alt="Abu Salem – AI Interview System" />
     </td>
     <td valign="top">
       <strong>Role:</strong> AI Interview System<br />
@@ -155,12 +153,12 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 
 ---
 
-### 07 · Member 7 — LLM Integration & Context Management (`LLM / GenAI`)
+### 07 · Nasser — LLM Integration & Context Management (`LLM / GenAI`)
 
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/placeholder.jpg" width="150" alt="Member 7 – LLM Integration & Context Management" />
+      <img src="frontend/static/img/developers/nasser.jpg" width="150" alt="Nasser – LLM Integration & Context Management" />
     </td>
     <td valign="top">
       <strong>Role:</strong> LLM Integration &amp; Context Management<br />
@@ -182,7 +180,7 @@ Meet the 8 engineers responsible for designing, building, securing, and integrat
 <table>
   <tr>
     <td width="160" valign="top">
-      <img src="frontend/static/img/developers/placeholder.jpg" width="150" alt="Member 8 – Backend Architecture & Integration" />
+      <img src="frontend/static/img/developers/member-8.jpg" width="150" alt="Member 8 – Backend Architecture & Integration" />
     </td>
     <td valign="top">
       <strong>Role:</strong> Backend Architecture &amp; Integration<br />
